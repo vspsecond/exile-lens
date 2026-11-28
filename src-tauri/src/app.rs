@@ -1,6 +1,262 @@
-//! Integration (coordinator). Wires per-game servers, overlays, shortcuts.
-//! Filled in after agents A/B/C finish.
+//! Integration: port of `main.ts` + `AppTray.ts`. One server, overlay,
+//! shortcut set and config per game; one shared game-window tracker and input
+//! hook. Only the game whose window (or overlay) is active has hotkeys.
+
+use crate::area_tracker::AreaTracker;
+use crate::config_store::ConfigStore;
+use crate::control::OverlayControl;
+use crate::game_config::GameConfig;
+use crate::game_window::GameTracker;
+use crate::logger::Logger;
+use crate::overlay::GameOverlay;
+use crate::server::{self, ServerOptions};
+use crate::shortcuts::{Shortcuts, ShortcutsDeps};
+use crate::types::{Game, HostConfig};
+use crate::{hardening, input, visibility};
+use parking_lot::Mutex;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, RunEvent};
+
+const PRODUCT: &str = "Exile Lens";
 
 pub fn run() {
-    todo!("coordinator")
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            setup(&handle)?;
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to start Exile Lens")
+        .run(|_app, event| {
+            // Tray app: closing windows must not quit; only Quit (exit code) does.
+            if let RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
+}
+
+/// Overlay keys shown in the tray "Settings" hint.
+struct TrayState {
+    overlay_key: Mutex<String>,
+}
+
+fn setup(app: &AppHandle) -> anyhow::Result<()> {
+    let tracker = GameTracker::start();
+    let input_tx = input::start_hooks();
+    let tray_state = Arc::new(TrayState { overlay_key: Mutex::new("Shift + Space".into()) });
+    build_tray(app, tray_state.clone())?;
+
+    for game in Game::ALL {
+        let app = app.clone();
+        let tracker = tracker.clone();
+        let input_tx = input_tx.clone();
+        let tray_state = tray_state.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(err) = start_game(app, game, tracker, input_tx, tray_state).await {
+                log::error!("[{}] failed to start: {err:#}", game.id());
+            }
+        });
+    }
+    Ok(())
+}
+
+async fn start_game(
+    app: AppHandle,
+    game: Game,
+    tracker: Arc<GameTracker>,
+    input_tx: tokio::sync::broadcast::Sender<input::InputEvent>,
+    tray_state: Arc<TrayState>,
+) -> anyhow::Result<()> {
+    let logger = Logger::new();
+    let data_dir = app.path().app_data_dir()?.join(game.id());
+    let store = Arc::new(ConfigStore::new(data_dir, import_sources(game)));
+    let server = server::start(ServerOptions {
+        game,
+        static_dir: static_dir(&app, game),
+        listen: "127.0.0.1:0".parse()?,
+        version: app.package_info().version.to_string(),
+        config: store,
+        logger: logger.clone(),
+    })
+    .await?;
+    logger.write(&format!("info Windows / {PRODUCT} v{} ({})", app.package_info().version, game.id()));
+
+    let overlay = GameOverlay::new(
+        app.clone(),
+        game,
+        server.clone(),
+        logger.clone(),
+        tracker.clone(),
+        tracker.subscribe(),
+        input_tx.subscribe(),
+    );
+    let control: Arc<dyn OverlayControl> = overlay.clone();
+    let area_tracker = AreaTracker::new(server.clone(), control.clone(), input_tx.subscribe());
+    visibility::start(server.clone(), control.clone(), input_tx.subscribe());
+    let game_config = Arc::new(GameConfig::new(game, logger.clone()));
+    let shortcuts = Shortcuts::new(ShortcutsDeps {
+        app: app.clone(),
+        game,
+        server: server.clone(),
+        logger: logger.clone(),
+        overlay: control.clone(),
+        area_tracker,
+        tracker: tracker.clone(),
+        game_config: game_config.clone(),
+        input: input_tx.subscribe(),
+    });
+
+    // `poeWindow.on('active-change')` -> register / unregister hotkeys
+    {
+        let shortcuts = shortcuts.clone();
+        let mut active = overlay.subscribe_game_active();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                let is_active = *active.borrow_and_update();
+                shortcuts.set_game_active(is_active);
+                if active.changed().await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    // events from the UI (`onEventAnyClient`)
+    let mut events = server.subscribe();
+    loop {
+        let event = match events.recv().await {
+            Ok(event) => event,
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(_) => break,
+        };
+        match event.name.as_str() {
+            "CLIENT->MAIN::update-host-config" => {
+                let Ok(cfg) = serde_json::from_value::<HostConfig>(event.payload) else {
+                    logger.write("error [Config] Invalid host config.");
+                    continue;
+                };
+                overlay.update_opts(&cfg.overlay_key, cfg.hide_overlay_on_blur);
+                if !cfg.window_title.is_empty() {
+                    tracker.set_title(game, &cfg.window_title);
+                }
+                shortcuts.update_actions(cfg.shortcuts, cfg.stash_scroll, cfg.log_keys, cfg.restore_clipboard);
+                shortcuts.update_delay(cfg.initial_delay);
+                game_config.read_config(cfg.game_config.as_deref().unwrap_or("")).await;
+                if overlay.is_game_active() {
+                    shortcuts.set_game_active(true);
+                }
+                *tray_state.overlay_key.lock() = cfg.overlay_key;
+            }
+            "CLIENT->MAIN::user-action" => {
+                if event.payload.get("action").and_then(|a| a.as_str()) == Some("quit") {
+                    app.exit(0);
+                }
+            }
+            "CLIENT->MAIN::open-browser" => {
+                if let Some(url) = event.payload.get("url").and_then(|u| u.as_str()) {
+                    if hardening::is_web_url(url) {
+                        if let Err(err) = hardening::open_trade_browser(&app, url) {
+                            logger.write(&format!("error [Browser] {err}"));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Built UI of a game: next to the exe in release, the submodule's build in dev.
+fn static_dir(app: &AppHandle, game: Game) -> PathBuf {
+    if let Ok(dir) = app.path().resource_dir() {
+        let bundled = dir.join("frontends").join(game.id());
+        if bundled.join("index.html").exists() {
+            return bundled;
+        }
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("frontends")
+        .join(game.id())
+        .join("renderer")
+        .join("dist")
+}
+
+/// Configs of the old apps, read once on first run (never written).
+fn import_sources(game: Game) -> Vec<PathBuf> {
+    let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else {
+        return vec![];
+    };
+    match game {
+        Game::Poe1 => vec![
+            appdata.join("poe-trade-lite").join("apt-lite-data").join("config.json"),
+            appdata.join("awakened-poe-trade").join("apt-data").join("config.json"),
+        ],
+        Game::Poe2 => vec![
+            appdata.join("poe2-trade-lite").join("apt-lite-data").join("config.json"),
+            appdata.join("exiled-exchange-2").join("apt-data").join("config.json"),
+        ],
+    }
+}
+
+fn build_tray(app: &AppHandle, state: Arc<TrayState>) -> anyhow::Result<()> {
+    let settings = MenuItem::with_id(app, "settings", "Settings/League", true, None::<&str>)?;
+    let folder = MenuItem::with_id(app, "folder", "Open config folder", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&settings, &sep, &folder, &quit])?;
+
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip(format!("{PRODUCT} v{}", app.package_info().version))
+        .menu(&menu)
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "settings" => {
+                let key = state.overlay_key.lock().clone();
+                std::thread::spawn(move || {
+                    message_box(
+                        "Settings",
+                        &format!("Open Path of Exile (1 or 2) and press \"{key}\". Click on the button with cog icon there."),
+                    )
+                });
+            }
+            "folder" => {
+                if let Ok(dir) = app.path().app_data_dir() {
+                    let _ = std::fs::create_dir_all(&dir);
+                    open_folder(&dir);
+                }
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn message_box(title: &str, text: &str) {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
+    unsafe {
+        MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_OK | MB_ICONINFORMATION);
+    }
+}
+
+#[cfg(windows)]
+fn open_folder(dir: &std::path::Path) {
+    // explorer.exe with a folder path only; never a URL or file.
+    if dir.is_dir() {
+        let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+    }
 }
