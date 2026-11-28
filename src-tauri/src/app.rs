@@ -118,7 +118,8 @@ async fn start_game(
         input_tx.subscribe(),
     );
     let control: Arc<dyn OverlayControl> = overlay.clone();
-    let area_tracker = AreaTracker::new(server.clone(), control.clone(), input_tx.subscribe());
+    let area_tracker =
+        AreaTracker::new(server.clone(), control.clone(), input_tx.subscribe(), tracker.clone(), game);
     visibility::start(server.clone(), control.clone(), input_tx.subscribe());
     let game_config = Arc::new(GameConfig::new(game, logger.clone()));
     let shortcuts = Shortcuts::new(ShortcutsDeps {

@@ -6,9 +6,10 @@
 //! it) -> overlay active; leaving it while interactable -> game active.
 
 use crate::control::OverlayControl;
-use crate::input::InputEvent;
+use crate::game_window::GameTracker;
+use crate::input::{self, InputEvent};
 use crate::server::ServerHandle;
-use crate::types::{IpcEvent, Target};
+use crate::types::{Game, IpcEvent, Target};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -120,15 +121,28 @@ fn on_mouse_down(t: &Tracking, x: i32, y: i32) -> Action {
 
 pub struct AreaTracker {
     tracking: Mutex<Option<Tracking>>,
+    game: Game,
+    tracker: Arc<GameTracker>,
+    /// Game window for which Escape is held back (closes the price check).
+    escape_hwnd: Mutex<Option<isize>>,
 }
+
+const VK_ESCAPE: u16 = 0x1B;
 
 impl AreaTracker {
     pub fn new(
         server: Arc<ServerHandle>,
         overlay: Arc<dyn OverlayControl>,
         mut input: broadcast::Receiver<InputEvent>,
+        tracker: Arc<GameTracker>,
+        game: Game,
     ) -> Arc<Self> {
-        let this = Arc::new(AreaTracker { tracking: Mutex::new(None) });
+        let this = Arc::new(AreaTracker {
+            tracking: Mutex::new(None),
+            game,
+            tracker,
+            escape_hwnd: Mutex::new(None),
+        });
         let mut events = server.subscribe();
         let tracker = this.clone();
         tauri::async_runtime::spawn(async move {
@@ -137,7 +151,10 @@ impl AreaTracker {
                     ev = events.recv() => match ev {
                         Ok(ev) if ev.name == "OVERLAY->MAIN::track-area" => {
                             match serde_json::from_value::<TrackAreaPayload>(ev.payload) {
-                                Ok(p) => *tracker.tracking.lock() = Some(Tracking::from_payload(&p)),
+                                Ok(p) => {
+                                    *tracker.tracking.lock() = Some(Tracking::from_payload(&p));
+                                    tracker.grab_escape();
+                                }
                                 Err(err) => log::warn!("[WidgetAreaTracker] bad track-area payload: {err}"),
                             }
                         }
@@ -164,6 +181,13 @@ impl AreaTracker {
                     on_mouse_move(t, x, y, ctrl, alt, overlay.is_interactable())
                 }
                 InputEvent::MouseDown { x, y } => on_mouse_down(t, x, y),
+                // Escape in the game closes the price check (the hook keeps
+                // that key press away from the game).
+                InputEvent::KeyDown { vk: VK_ESCAPE, ctrl: false, alt: false, shift: false }
+                    if !overlay.is_interactable() && overlay.is_game_active() =>
+                {
+                    Action::HideWidget
+                }
                 _ => Action::None,
             }
         };
@@ -190,6 +214,16 @@ impl AreaTracker {
 
     pub fn remove_listeners(&self) {
         *self.tracking.lock() = None;
+        if let Some(hwnd) = self.escape_hwnd.lock().take() {
+            input::clear_escape_grab(hwnd);
+        }
+    }
+
+    fn grab_escape(&self) {
+        if let Some(hwnd) = self.tracker.hwnd(self.game) {
+            *self.escape_hwnd.lock() = Some(hwnd);
+            input::set_escape_grab(hwnd);
+        }
     }
 }
 

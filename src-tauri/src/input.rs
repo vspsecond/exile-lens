@@ -39,6 +39,23 @@ pub const IGNORED_INPUT_MARKER: usize = 0x4558_4C4E; // "EXLN"
 
 static SENDER: OnceLock<broadcast::Sender<InputEvent>> = OnceLock::new();
 
+/// Game window (HWND) in which a physical Escape press is held back from the
+/// game (it closes the open price check instead); 0 = off. Set by the area
+/// tracker while a price check is shown without overlay focus.
+static ESCAPE_GRAB_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+pub fn set_escape_grab(game_hwnd: isize) {
+    ESCAPE_GRAB_HWND.store(game_hwnd, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Turn the grab off, but only if it is still the one for `game_hwnd`.
+pub fn clear_escape_grab(game_hwnd: isize) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let _ = ESCAPE_GRAB_HWND.compare_exchange(game_hwnd, 0, SeqCst, SeqCst);
+}
+
+const VK_ESCAPE: u32 = 0x1B;
+
 /// Start the hook thread once; returns the sender (call `.subscribe()`).
 pub fn start_hooks() -> broadcast::Sender<InputEvent> {
     SENDER
@@ -268,6 +285,29 @@ mod win {
         }
     }
 
+    /// A swallowed Escape down also swallows its key up.
+    static ESCAPE_SWALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Hold back a physical, unmodified Escape from the game while a price
+    /// check is open over it. Injected input (our chat macros) always passes.
+    unsafe fn swallow_escape(flags: u32, down: bool, m: Mods) -> bool {
+        const LLKHF_INJECTED: u32 = 0x10;
+        if !down {
+            return ESCAPE_SWALLOWED.swap(false, Ordering::SeqCst);
+        }
+        let grab = ESCAPE_GRAB_HWND.load(Ordering::SeqCst);
+        let ok = grab != 0
+            && flags & LLKHF_INJECTED == 0
+            && !m.ctrl
+            && !m.alt
+            && !m.shift
+            && windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize == grab;
+        if ok {
+            ESCAPE_SWALLOWED.store(true, Ordering::SeqCst);
+        }
+        ok
+    }
+
     unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
@@ -291,6 +331,9 @@ mod win {
                     } else {
                         InputEvent::KeyUp { vk, ctrl: m.ctrl, alt: m.alt, shift: m.shift }
                     });
+                    if kb.vkCode == VK_ESCAPE && swallow_escape(kb.flags.0, down, m) {
+                        return LRESULT(1);
+                    }
                 }
             }
         }
