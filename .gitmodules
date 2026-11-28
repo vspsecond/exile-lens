@@ -1,0 +1,8 @@
+[submodule "frontends/poe1"]
+	path = frontends/poe1
+	url = https://github.com/vspsecond/awakened-poe-trade.git
+	branch = lite
+[submodule "frontends/poe2"]
+	path = frontends/poe2
+	url = https://github.com/vspsecond/exiled-exchange-2.git
+	branch = lite

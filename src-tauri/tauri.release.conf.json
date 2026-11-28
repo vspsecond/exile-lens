@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../frontends/poe1/renderer/dist/": "frontends/poe1/",
+      "../frontends/poe2/renderer/dist/": "frontends/poe2/"
+    }
+  }
+}
