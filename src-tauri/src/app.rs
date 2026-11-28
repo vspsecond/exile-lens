@@ -42,12 +42,19 @@ pub fn run() {
         static LOGGER: StderrLog = StderrLog;
         let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Info));
     }
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
+    let mut builder = tauri::Builder::default();
+    if !servers_only() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}));
+    }
+    builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
-            setup(&handle)?;
+            if servers_only() {
+                start_servers_only(&handle);
+            } else {
+                setup(&handle)?;
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -60,6 +67,41 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// Debug builds only: `EXILE_LENS_SERVERS_ONLY=<data dir>` runs just the two
+/// UI servers (no overlay, hotkeys, input hooks, tray or single-instance lock),
+/// with config saved under that dir. For UI development next to a normal copy.
+fn servers_only() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("EXILE_LENS_SERVERS_ONLY").is_some()
+}
+
+fn start_servers_only(app: &AppHandle) {
+    let data_root = PathBuf::from(std::env::var_os("EXILE_LENS_SERVERS_ONLY").unwrap_or_default());
+    for game in Game::ALL {
+        let app = app.clone();
+        let data_root = data_root.clone();
+        tauri::async_runtime::spawn(async move {
+            let store = Arc::new(ConfigStore::new(data_root.join(game.id()), import_sources(game)));
+            let result = server::start(ServerOptions {
+                game,
+                static_dir: static_dir(&app, game),
+                listen: "127.0.0.1:0".parse().expect("valid address"),
+                version: app.package_info().version.to_string(),
+                config: store,
+                logger: Logger::new(),
+            })
+            .await;
+            match result {
+                Ok(server) => {
+                    eprintln!("[servers-only] {} {}", game.id(), server.app_url());
+                    // keep the handle alive for the life of the process
+                    std::mem::forget(server);
+                }
+                Err(err) => eprintln!("[servers-only] {} failed: {err:#}", game.id()),
+            }
+        });
+    }
 }
 
 /// Overlay keys shown in the tray "Settings" hint.
@@ -197,6 +239,11 @@ async fn start_game(
 
 /// Built UI of a game: next to the exe in release, the submodule's build in dev.
 fn static_dir(app: &AppHandle, game: Game) -> PathBuf {
+    // Debug builds only: serve a UI build from elsewhere (UI development).
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os(format!("EXILE_LENS_STATIC_{}", game.id().to_uppercase())) {
+        return PathBuf::from(dir);
+    }
     if let Ok(dir) = app.path().resource_dir() {
         let bundled = dir.join("frontends").join(game.id());
         if bundled.join("index.html").exists() {

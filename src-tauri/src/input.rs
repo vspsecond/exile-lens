@@ -229,6 +229,8 @@ mod win {
     /// Bitmask of held mouse buttons (1 = left, 2 = right, 4 = middle, 8 = x).
     static BUTTONS: AtomicU8 = AtomicU8::new(0);
     static WHEEL_ACCUM: AtomicI16 = AtomicI16::new(0);
+    /// `MSLLHOOKSTRUCT.time` of the last emitted mouse move.
+    static LAST_MOVE_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
     pub(super) fn spawn_hook_thread() {
         let res = std::thread::Builder::new()
@@ -349,7 +351,11 @@ mod win {
                 match wparam.0 as u32 {
                     WM_MOUSEMOVE => {
                         // uiohook reports moves with a held button as "drag".
-                        if BUTTONS.load(Ordering::Relaxed) == 0 {
+                        // At most one move per 8 ms: gaming mice send 1000/s
+                        // and nothing here needs more than ~125/s.
+                        let last = LAST_MOVE_MS.load(Ordering::Relaxed);
+                        if BUTTONS.load(Ordering::Relaxed) == 0 && ms.time.wrapping_sub(last) >= 8 {
+                            LAST_MOVE_MS.store(ms.time, Ordering::Relaxed);
                             emit(InputEvent::MouseMove { x, y, ctrl: m.ctrl, alt: m.alt });
                         }
                     }

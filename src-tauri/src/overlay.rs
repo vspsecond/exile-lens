@@ -393,7 +393,23 @@ pub struct GameOverlay {
     hwnd: Mutex<isize>,
     ignore_mouse: Mutex<Option<bool>>,
     create_window: Creator,
+    /// Pause / resume WebView rendering (hidden overlay draws nothing).
+    set_rendering: Box<dyn Fn(bool) + Send + Sync>,
     game_active_tx: watch::Sender<bool>,
+}
+
+/// WebView2 keeps rendering a hidden window unless told otherwise.
+fn set_webview_rendering<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, visible: bool) {
+    use tauri::Manager;
+    let Some(window) = app.get_webview_window(label) else { return };
+    let _ = window.with_webview(move |wv| {
+        #[cfg(windows)]
+        unsafe {
+            let _ = wv.controller().SetIsVisible(visible);
+        }
+        #[cfg(not(windows))]
+        let _ = (wv, visible);
+    });
 }
 
 impl GameOverlay {
@@ -408,6 +424,10 @@ impl GameOverlay {
     ) -> Arc<Self> {
         let url = server.app_url();
         let origin = format!("http://127.0.0.1:{}", server.port);
+        let render_app = app.clone();
+        let render_label = format!("overlay-{}", game.id());
+        let set_rendering: Box<dyn Fn(bool) + Send + Sync> =
+            Box::new(move |visible| set_webview_rendering(&render_app, &render_label, visible));
         let create_window: Creator =
             Box::new(move || create_overlay_window(&app, game, &url, &origin));
         let (game_active_tx, _) = watch::channel(false);
@@ -420,6 +440,7 @@ impl GameOverlay {
             hwnd: Mutex::new(0),
             ignore_mouse: Mutex::new(None),
             create_window,
+            set_rendering,
             game_active_tx,
         });
         let server_events = server.subscribe();
@@ -464,8 +485,14 @@ impl GameOverlay {
     fn exec(&self, m: &Machine, op: Op) {
         let hwnd = *self.hwnd.lock();
         match op {
-            Op::ShowInactive => native::show_inactive(hwnd),
-            Op::Hide => native::hide(hwnd),
+            Op::ShowInactive => {
+                (self.set_rendering)(true);
+                native::show_inactive(hwnd);
+            }
+            Op::Hide => {
+                native::hide(hwnd);
+                (self.set_rendering)(false);
+            }
             Op::IgnoreMouse(ignore) => {
                 let mut cur = self.ignore_mouse.lock();
                 if *cur != Some(ignore) {
