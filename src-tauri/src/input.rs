@@ -5,8 +5,20 @@
 //!   the hook never swallows input.
 //! - `key_toggle` / `key_tap` via SendInput (virtual-key codes from keys.rs).
 //!   Injected events are flagged so our own hook can ignore them if needed.
+//!
+//! Semantics copied from libuiohook (Windows):
+//! - modifier state is tracked from the hook itself (initialised with
+//!   `GetAsyncKeyState`) and updated *before* the event is dispatched, so the
+//!   key down of Alt has `alt == true` and its key up has `alt == false`;
+//! - left/right modifier virtual keys are reported as the generic `VK_SHIFT`,
+//!   `VK_CONTROL`, `VK_MENU` (16/17/18, the numbers of `KeyToCode`);
+//! - mouse moves while a mouse button is held are "drag" events in uiohook and
+//!   are not emitted as `mousemove`, so they are not emitted here either;
+//! - wheel rotation is counted in notches (accumulated, `WHEEL_DELTA` = 120)
+//!   and inverted: positive = wheel rotated towards the user (down).
 
 use crate::keys::Vk;
+use std::sync::OnceLock;
 use tokio::sync::broadcast;
 
 #[derive(Debug, Clone, Copy)]
@@ -20,21 +32,420 @@ pub enum InputEvent {
     Wheel { x: i32, y: i32, rotation: i32, ctrl: bool },
 }
 
+/// `dwExtraInfo` put on input we inject only for internal purposes; the hook
+/// does not report those events. `key_toggle` / `key_tap` do NOT use it
+/// (uiohook reported its own injected keys too).
+pub const IGNORED_INPUT_MARKER: usize = 0x4558_4C4E; // "EXLN"
+
+static SENDER: OnceLock<broadcast::Sender<InputEvent>> = OnceLock::new();
+
 /// Start the hook thread once; returns the sender (call `.subscribe()`).
 pub fn start_hooks() -> broadcast::Sender<InputEvent> {
-    todo!("agent A")
+    SENDER
+        .get_or_init(|| {
+            let (tx, _) = broadcast::channel(1024);
+            #[cfg(windows)]
+            win::spawn_hook_thread();
+            tx
+        })
+        .clone()
 }
 
-pub fn key_toggle(_vk: Vk, _down: bool) {
-    todo!("agent A")
+fn emit(event: InputEvent) {
+    if let Some(tx) = SENDER.get() {
+        // Non-blocking; an error only means there are no subscribers.
+        let _ = tx.send(event);
+    }
+}
+
+pub fn key_toggle(vk: Vk, down: bool) {
+    #[cfg(windows)]
+    win::send_keys(&[(vk, down)], 0);
+    #[cfg(not(windows))]
+    let _ = (vk, down);
 }
 
 /// Press modifiers, tap `vk`, release modifiers (uiohook `keyTap(key, mods)`).
-pub fn key_tap(_vk: Vk, _modifiers: &[Vk]) {
-    todo!("agent A")
+pub fn key_tap(vk: Vk, modifiers: &[Vk]) {
+    let seq = tap_sequence(vk, modifiers);
+    #[cfg(windows)]
+    win::send_keys(&seq, 0);
+    #[cfg(not(windows))]
+    let _ = seq;
 }
 
 /// Physical screen pixels (`screen.getCursorScreenPoint` equivalent).
 pub fn cursor_pos() -> (i32, i32) {
-    todo!("agent A")
+    #[cfg(windows)]
+    {
+        win::cursor_pos()
+    }
+    #[cfg(not(windows))]
+    {
+        (0, 0)
+    }
+}
+
+/// Taps Alt with `IGNORED_INPUT_MARKER` (not reported by our hook). Used only as
+/// the last resort to unlock `SetForegroundWindow`.
+pub fn tap_alt_unobserved() {
+    #[cfg(windows)]
+    win::send_keys(&[(VK_ALT, true), (VK_ALT, false)], IGNORED_INPUT_MARKER);
+}
+
+const VK_SHIFT: Vk = 0x10;
+const VK_CTRL: Vk = 0x11;
+const VK_ALT: Vk = 0x12;
+
+/// uiohook `keyTap(key, modifiers)`: mods down in order, key down+up, mods up
+/// in reverse order.
+fn tap_sequence(vk: Vk, modifiers: &[Vk]) -> Vec<(Vk, bool)> {
+    let mut seq = Vec::with_capacity(modifiers.len() * 2 + 2);
+    seq.extend(modifiers.iter().map(|&m| (m, true)));
+    seq.push((vk, true));
+    seq.push((vk, false));
+    seq.extend(modifiers.iter().rev().map(|&m| (m, false)));
+    seq
+}
+
+/// Keys that need `KEYEVENTF_EXTENDEDKEY` when injected.
+fn is_extended_key(vk: Vk) -> bool {
+    matches!(
+        vk,
+        0x03        // VK_CANCEL
+        | 0x21..=0x28 // PageUp, PageDown, End, Home, arrows
+        | 0x2C      // VK_SNAPSHOT
+        | 0x2D      // VK_INSERT
+        | 0x2E      // VK_DELETE
+        | 0x5B      // VK_LWIN
+        | 0x5C      // VK_RWIN
+        | 0x5D      // VK_APPS
+        | 0x6F      // VK_DIVIDE
+        | 0x90      // VK_NUMLOCK
+        | 0xA3      // VK_RCONTROL
+        | 0xA5 // VK_RMENU
+    )
+}
+
+/// Left/right modifier VKs reported by the LL hook -> generic VK (KeyToCode).
+fn normalize_vk(vk: u32) -> Vk {
+    match vk {
+        0xA0 | 0xA1 => VK_SHIFT,
+        0xA2 | 0xA3 => VK_CTRL,
+        0xA4 | 0xA5 => VK_ALT,
+        other => other as Vk,
+    }
+}
+
+const MOD_LSHIFT: u8 = 1;
+const MOD_RSHIFT: u8 = 2;
+const MOD_LCTRL: u8 = 4;
+const MOD_RCTRL: u8 = 8;
+const MOD_LALT: u8 = 16;
+const MOD_RALT: u8 = 32;
+
+/// Modifier bit of a raw (left/right specific) virtual key.
+fn modifier_bit(vk: u32) -> u8 {
+    match vk {
+        0xA0 => MOD_LSHIFT,
+        0xA1 => MOD_RSHIFT,
+        0xA2 => MOD_LCTRL,
+        0xA3 => MOD_RCTRL,
+        0xA4 => MOD_LALT,
+        0xA5 => MOD_RALT,
+        // Generic codes (rare in LL hooks, but injected input may use them).
+        0x10 => MOD_LSHIFT,
+        0x11 => MOD_LCTRL,
+        0x12 => MOD_LALT,
+        _ => 0,
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Mods {
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+}
+
+fn mods_from_mask(mask: u8) -> Mods {
+    Mods {
+        shift: mask & (MOD_LSHIFT | MOD_RSHIFT) != 0,
+        ctrl: mask & (MOD_LCTRL | MOD_RCTRL) != 0,
+        alt: mask & (MOD_LALT | MOD_RALT) != 0,
+    }
+}
+
+/// libuiohook `get_scroll_wheel_rotation` (vertical): accumulate deltas,
+/// report whole notches, inverted. Returns (rotation, remainder).
+fn wheel_rotation(accum: i16, delta: i16) -> (i32, i16) {
+    let total = accum.wrapping_add(delta);
+    let value = total / -120;
+    (i32::from(value), total % 120)
+}
+
+#[cfg(windows)]
+mod win {
+    use super::*;
+    use std::sync::atomic::{AtomicI16, AtomicU8, Ordering};
+    use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::HiDpi::{
+        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+        KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, DispatchMessageW, GetMessageW, GetPhysicalCursorPos, SetWindowsHookExW,
+        TranslateMessage, HC_ACTION, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL,
+        WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
+        WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
+        WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    };
+
+    static MODS: AtomicU8 = AtomicU8::new(0);
+    /// Bitmask of held mouse buttons (1 = left, 2 = right, 4 = middle, 8 = x).
+    static BUTTONS: AtomicU8 = AtomicU8::new(0);
+    static WHEEL_ACCUM: AtomicI16 = AtomicI16::new(0);
+
+    pub(super) fn spawn_hook_thread() {
+        let res = std::thread::Builder::new()
+            .name("input-hooks".into())
+            .spawn(|| unsafe { hook_thread() });
+        if let Err(err) = res {
+            log::error!("[input] failed to start hook thread: {err}");
+        }
+    }
+
+    fn key_held(vk: u16) -> bool {
+        unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+    }
+
+    fn init_state() {
+        let mut mask = 0;
+        for (vk, bit) in [
+            (0xA0u16, MOD_LSHIFT),
+            (0xA1, MOD_RSHIFT),
+            (0xA2, MOD_LCTRL),
+            (0xA3, MOD_RCTRL),
+            (0xA4, MOD_LALT),
+            (0xA5, MOD_RALT),
+        ] {
+            if key_held(vk) {
+                mask |= bit;
+            }
+        }
+        MODS.store(mask, Ordering::Relaxed);
+        let mut buttons = 0;
+        for (vk, bit) in [(0x01u16, 1u8), (0x02, 2), (0x04, 4), (0x05, 8), (0x06, 8)] {
+            if key_held(vk) {
+                buttons |= bit;
+            }
+        }
+        BUTTONS.store(buttons, Ordering::Relaxed);
+    }
+
+    unsafe fn hook_thread() {
+        let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        init_state();
+        let hmod = GetModuleHandleW(None).ok().map(|m| m.into());
+        if let Err(err) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), hmod, 0) {
+            log::error!("[input] WH_KEYBOARD_LL failed: {err}");
+        }
+        if let Err(err) = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), hmod, 0) {
+            log::error!("[input] WH_MOUSE_LL failed: {err}");
+        }
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+
+    unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if code == HC_ACTION as i32 && lparam.0 != 0 {
+            let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+            if kb.dwExtraInfo != IGNORED_INPUT_MARKER {
+                let msg = wparam.0 as u32;
+                let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+                let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+                if down || up {
+                    let bit = modifier_bit(kb.vkCode);
+                    let mask = if bit == 0 {
+                        MODS.load(Ordering::Relaxed)
+                    } else if down {
+                        MODS.fetch_or(bit, Ordering::Relaxed) | bit
+                    } else {
+                        MODS.fetch_and(!bit, Ordering::Relaxed) & !bit
+                    };
+                    let m = mods_from_mask(mask);
+                    let vk = normalize_vk(kb.vkCode);
+                    emit(if down {
+                        InputEvent::KeyDown { vk, ctrl: m.ctrl, alt: m.alt, shift: m.shift }
+                    } else {
+                        InputEvent::KeyUp { vk, ctrl: m.ctrl, alt: m.alt, shift: m.shift }
+                    });
+                }
+            }
+        }
+        CallNextHookEx(None, code, wparam, lparam)
+    }
+
+    unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if code == HC_ACTION as i32 && lparam.0 != 0 {
+            let ms = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+            if ms.dwExtraInfo != IGNORED_INPUT_MARKER {
+                let (x, y) = (ms.pt.x, ms.pt.y);
+                let m = mods_from_mask(MODS.load(Ordering::Relaxed));
+                match wparam.0 as u32 {
+                    WM_MOUSEMOVE => {
+                        // uiohook reports moves with a held button as "drag".
+                        if BUTTONS.load(Ordering::Relaxed) == 0 {
+                            emit(InputEvent::MouseMove { x, y, ctrl: m.ctrl, alt: m.alt });
+                        }
+                    }
+                    msg @ (WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN) => {
+                        BUTTONS.fetch_or(button_bit(msg), Ordering::Relaxed);
+                        emit(InputEvent::MouseDown { x, y });
+                    }
+                    msg @ (WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP) => {
+                        BUTTONS.fetch_and(!button_bit(msg), Ordering::Relaxed);
+                    }
+                    WM_MOUSEWHEEL => {
+                        let delta = (ms.mouseData >> 16) as u16 as i16;
+                        let accum = WHEEL_ACCUM.load(Ordering::Relaxed);
+                        let (rotation, rest) = wheel_rotation(accum, delta);
+                        WHEEL_ACCUM.store(rest, Ordering::Relaxed);
+                        emit(InputEvent::Wheel { x, y, rotation, ctrl: m.ctrl });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        CallNextHookEx(None, code, wparam, lparam)
+    }
+
+    fn button_bit(msg: u32) -> u8 {
+        match msg {
+            WM_LBUTTONDOWN | WM_LBUTTONUP => 1,
+            WM_RBUTTONDOWN | WM_RBUTTONUP => 2,
+            WM_MBUTTONDOWN | WM_MBUTTONUP => 4,
+            _ => 8,
+        }
+    }
+
+    pub(super) fn send_keys(keys: &[(Vk, bool)], extra_info: usize) {
+        let inputs: Vec<INPUT> = keys
+            .iter()
+            .map(|&(vk, down)| {
+                let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
+                let mut flags = KEYBD_EVENT_FLAGS(0);
+                if is_extended_key(vk) {
+                    flags |= KEYEVENTF_EXTENDEDKEY;
+                }
+                if !down {
+                    flags |= KEYEVENTF_KEYUP;
+                }
+                INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(vk),
+                            wScan: scan,
+                            dwFlags: flags,
+                            time: 0,
+                            dwExtraInfo: extra_info,
+                        },
+                    },
+                }
+            })
+            .collect();
+        if inputs.is_empty() {
+            return;
+        }
+        let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+        if sent as usize != inputs.len() {
+            log::warn!("[input] SendInput injected {sent} of {} events", inputs.len());
+        }
+    }
+
+    pub(super) fn cursor_pos() -> (i32, i32) {
+        let mut pt = POINT::default();
+        if unsafe { GetPhysicalCursorPos(&mut pt) }.is_ok() {
+            (pt.x, pt.y)
+        } else {
+            (0, 0)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tap_sequence_orders_modifiers() {
+        assert_eq!(tap_sequence(0x43, &[]), vec![(0x43, true), (0x43, false)]);
+        assert_eq!(
+            tap_sequence(0x43, &[VK_CTRL, VK_ALT]),
+            vec![
+                (VK_CTRL, true),
+                (VK_ALT, true),
+                (0x43, true),
+                (0x43, false),
+                (VK_ALT, false),
+                (VK_CTRL, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn extended_keys() {
+        for vk in [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0xA3, 0xA5, 0x6F] {
+            assert!(is_extended_key(vk), "{vk:#x}");
+        }
+        for vk in [0x10, 0x11, 0x12, 0x41, 0x0D, 0x20, 0x60, 0xA2, 0xA4] {
+            assert!(!is_extended_key(vk), "{vk:#x}");
+        }
+    }
+
+    #[test]
+    fn normalizes_left_right_modifiers() {
+        assert_eq!(normalize_vk(0xA0), 16);
+        assert_eq!(normalize_vk(0xA1), 16);
+        assert_eq!(normalize_vk(0xA2), 17);
+        assert_eq!(normalize_vk(0xA3), 17);
+        assert_eq!(normalize_vk(0xA4), 18);
+        assert_eq!(normalize_vk(0xA5), 18);
+        assert_eq!(normalize_vk(0x41), 0x41);
+    }
+
+    #[test]
+    fn modifier_mask() {
+        assert_eq!(mods_from_mask(0), Mods::default());
+        assert_eq!(
+            mods_from_mask(modifier_bit(0xA5) | modifier_bit(0xA0)),
+            Mods { ctrl: false, alt: true, shift: true }
+        );
+        assert!(mods_from_mask(modifier_bit(0xA3)).ctrl);
+        assert_eq!(modifier_bit(0x41), 0);
+    }
+
+    #[test]
+    fn wheel_sign_matches_uiohook() {
+        // Rotated towards the user (negative delta) = positive rotation (down).
+        assert_eq!(wheel_rotation(0, -120), (1, 0));
+        assert_eq!(wheel_rotation(0, 120), (-1, 0));
+        assert_eq!(wheel_rotation(0, -240), (2, 0));
+        // High resolution wheels: partial notches accumulate.
+        let (r, rest) = wheel_rotation(0, -60);
+        assert_eq!((r, rest), (0, -60));
+        assert_eq!(wheel_rotation(rest, -60), (1, 0));
+    }
 }

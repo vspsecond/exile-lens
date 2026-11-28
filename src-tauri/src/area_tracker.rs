@@ -8,21 +8,263 @@
 use crate::control::OverlayControl;
 use crate::input::InputEvent;
 use crate::server::ServerHandle;
+use crate::types::{IpcEvent, Target};
+use parking_lot::Mutex;
+use serde::Deserialize;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
-pub struct AreaTracker;
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+struct Area {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrackAreaPayload {
+    hold_key: String,
+    close_threshold: f64,
+    from: Point,
+    area: Area,
+    dpr: f64,
+}
+
+/// Tracking options in physical screen pixels.
+#[derive(Debug, Clone, PartialEq)]
+struct Tracking {
+    hold_key: String,
+    close_threshold: f64,
+    from: Point,
+    area: Area,
+}
+
+impl Tracking {
+    /// Windows branch of the TS: `closeThreshold * dpr`, `dipToScreenPoint(from)`,
+    /// `dipToScreenRect(round(area))` (approximated as multiplying by `dpr`).
+    fn from_payload(p: &TrackAreaPayload) -> Self {
+        let dpr = if p.dpr.is_finite() && p.dpr > 0.0 { p.dpr } else { 1.0 };
+        Tracking {
+            hold_key: p.hold_key.clone(),
+            close_threshold: p.close_threshold * dpr,
+            from: Point { x: (p.from.x * dpr).round(), y: (p.from.y * dpr).round() },
+            area: Area {
+                x: (p.area.x.round() * dpr).round(),
+                y: (p.area.y.round() * dpr).round(),
+                width: (p.area.width.round() * dpr).round(),
+                height: (p.area.height.round() * dpr).round(),
+            },
+        }
+    }
+}
+
+fn is_point_inside_rect(x: f64, y: f64, r: &Area) -> bool {
+    x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    None,
+    /// Send `hide-exclusive-widget` and stop tracking.
+    HideWidget,
+    /// `assertOverlayActive`, keep tracking.
+    ActivateOverlay,
+    /// Stop tracking and `assertOverlayActive`.
+    StopAndActivateOverlay,
+    /// Stop tracking and `assertGameActive`.
+    StopAndActivateGame,
+}
+
+/// `handleMouseMove`.
+fn on_mouse_move(t: &Tracking, x: i32, y: i32, ctrl: bool, alt: bool, is_interactable: bool) -> Action {
+    let modifier = if ctrl {
+        Some("Ctrl")
+    } else if alt {
+        Some("Alt")
+    } else {
+        None
+    };
+    let (x, y) = (f64::from(x), f64::from(y));
+    if !is_interactable && modifier != Some(t.hold_key.as_str()) {
+        let distance = (x - t.from.x).hypot(y - t.from.y);
+        if distance > t.close_threshold {
+            Action::HideWidget
+        } else {
+            Action::None
+        }
+    } else if is_point_inside_rect(x, y, &t.area) {
+        Action::ActivateOverlay
+    } else if is_interactable {
+        Action::StopAndActivateGame
+    } else {
+        Action::None
+    }
+}
+
+/// `handleMouseDown`.
+fn on_mouse_down(t: &Tracking, x: i32, y: i32) -> Action {
+    if is_point_inside_rect(f64::from(x), f64::from(y), &t.area) {
+        Action::StopAndActivateOverlay
+    } else {
+        Action::None
+    }
+}
+
+pub struct AreaTracker {
+    tracking: Mutex<Option<Tracking>>,
+}
 
 impl AreaTracker {
     pub fn new(
-        _server: Arc<ServerHandle>,
-        _overlay: Arc<dyn OverlayControl>,
-        _input: broadcast::Receiver<InputEvent>,
+        server: Arc<ServerHandle>,
+        overlay: Arc<dyn OverlayControl>,
+        mut input: broadcast::Receiver<InputEvent>,
     ) -> Arc<Self> {
-        todo!("agent A")
+        let this = Arc::new(AreaTracker { tracking: Mutex::new(None) });
+        let mut events = server.subscribe();
+        let tracker = this.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::select! {
+                    ev = events.recv() => match ev {
+                        Ok(ev) if ev.name == "OVERLAY->MAIN::track-area" => {
+                            match serde_json::from_value::<TrackAreaPayload>(ev.payload) {
+                                Ok(p) => *tracker.tracking.lock() = Some(Tracking::from_payload(&p)),
+                                Err(err) => log::warn!("[WidgetAreaTracker] bad track-area payload: {err}"),
+                            }
+                        }
+                        Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    },
+                    ev = input.recv() => match ev {
+                        Ok(ev) => tracker.handle_input(&ev, &server, overlay.as_ref()),
+                        Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    },
+                }
+            }
+        });
+        this
+    }
+
+    fn handle_input(&self, ev: &InputEvent, server: &ServerHandle, overlay: &dyn OverlayControl) {
+        let action = {
+            let guard = self.tracking.lock();
+            let Some(t) = guard.as_ref() else { return };
+            match *ev {
+                InputEvent::MouseMove { x, y, ctrl, alt } => {
+                    on_mouse_move(t, x, y, ctrl, alt, overlay.is_interactable())
+                }
+                InputEvent::MouseDown { x, y } => on_mouse_down(t, x, y),
+                _ => Action::None,
+            }
+        };
+        match action {
+            Action::None => {}
+            Action::HideWidget => {
+                server.send_event(
+                    Target::Broadcast,
+                    IpcEvent::new("MAIN->OVERLAY::hide-exclusive-widget", serde_json::Value::Null),
+                );
+                self.remove_listeners();
+            }
+            Action::ActivateOverlay => overlay.assert_overlay_active(),
+            Action::StopAndActivateOverlay => {
+                self.remove_listeners();
+                overlay.assert_overlay_active();
+            }
+            Action::StopAndActivateGame => {
+                self.remove_listeners();
+                overlay.assert_game_active();
+            }
+        }
     }
 
     pub fn remove_listeners(&self) {
-        todo!("agent A")
+        *self.tracking.lock() = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tracking() -> Tracking {
+        Tracking::from_payload(&TrackAreaPayload {
+            hold_key: "Ctrl".into(),
+            close_threshold: 40.0,
+            from: Point { x: 100.0, y: 100.0 },
+            area: Area { x: 200.4, y: 50.0, width: 100.0, height: 60.0 },
+            dpr: 1.5,
+        })
+    }
+
+    #[test]
+    fn converts_dip_to_physical() {
+        let t = tracking();
+        assert_eq!(t.close_threshold, 60.0);
+        assert_eq!(t.from, Point { x: 150.0, y: 150.0 });
+        assert_eq!(t.area, Area { x: 300.0, y: 75.0, width: 150.0, height: 90.0 });
+    }
+
+    #[test]
+    fn payload_parses() {
+        let v = serde_json::json!({
+            "holdKey": "Alt", "closeThreshold": 10, "from": {"x": 1, "y": 2},
+            "area": {"x": 3, "y": 4, "width": 5, "height": 6}, "dpr": 1
+        });
+        let p: TrackAreaPayload = serde_json::from_value(v).unwrap();
+        assert_eq!(p.hold_key, "Alt");
+        assert_eq!(p.area.width, 5.0);
+    }
+
+    #[test]
+    fn hit_test_is_strict() {
+        let a = Area { x: 0.0, y: 0.0, width: 10.0, height: 10.0 };
+        assert!(is_point_inside_rect(5.0, 5.0, &a));
+        assert!(!is_point_inside_rect(0.0, 5.0, &a));
+        assert!(!is_point_inside_rect(10.0, 5.0, &a));
+        assert!(!is_point_inside_rect(5.0, 10.0, &a));
+    }
+
+    #[test]
+    fn move_beyond_threshold_hides() {
+        let t = tracking();
+        // Within 60px of (150,150): nothing.
+        assert_eq!(on_mouse_move(&t, 190, 150, false, false, false), Action::None);
+        // Beyond threshold without hold key.
+        assert_eq!(on_mouse_move(&t, 211, 150, false, false, false), Action::HideWidget);
+        // Alt is not the hold key (Ctrl).
+        assert_eq!(on_mouse_move(&t, 211, 150, false, true, false), Action::HideWidget);
+        // Ctrl wins over Alt when both are held.
+        assert_eq!(on_mouse_move(&t, 211, 150, true, true, false), Action::None);
+    }
+
+    #[test]
+    fn hold_key_enters_area() {
+        let t = tracking();
+        // Holding Ctrl, inside area -> overlay active (keeps tracking).
+        assert_eq!(on_mouse_move(&t, 350, 100, true, false, false), Action::ActivateOverlay);
+        // Holding Ctrl outside area, not interactable -> nothing.
+        assert_eq!(on_mouse_move(&t, 500, 500, true, false, false), Action::None);
+        // Interactable and inside (no modifier) -> stays active.
+        assert_eq!(on_mouse_move(&t, 350, 100, false, false, true), Action::ActivateOverlay);
+        // Interactable and leaves -> game active.
+        assert_eq!(on_mouse_move(&t, 500, 500, false, false, true), Action::StopAndActivateGame);
+    }
+
+    #[test]
+    fn click_in_area() {
+        let t = tracking();
+        assert_eq!(on_mouse_down(&t, 350, 100), Action::StopAndActivateOverlay);
+        assert_eq!(on_mouse_down(&t, 0, 0), Action::None);
     }
 }
