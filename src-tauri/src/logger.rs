@@ -21,6 +21,8 @@ impl Logger {
         let line = format!("{message}\n");
         self.history.lock().push_str(&line);
         log::info!("{message}");
+        #[cfg(debug_assertions)]
+        eprintln!("[log] {message}");
         let _ = self.tx.send(line);
     }
 

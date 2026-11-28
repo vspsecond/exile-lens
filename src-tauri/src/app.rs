@@ -22,7 +22,26 @@ use tauri::{AppHandle, Manager, RunEvent};
 
 const PRODUCT: &str = "Exile Lens";
 
+/// Prints `log` macros to stderr in debug builds.
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Info
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("[{}] {}: {}", r.level(), r.target(), r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
 pub fn run() {
+    if cfg!(debug_assertions) {
+        static LOGGER: StderrLog = StderrLog;
+        let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Info));
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

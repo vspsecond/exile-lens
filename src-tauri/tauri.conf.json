@@ -11,7 +11,7 @@
     "windows": [],
     "security": {
       "capabilities": [],
-      "freezePrototype": true
+      "freezePrototype": false
     }
   },
   "bundle": {

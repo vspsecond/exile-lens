@@ -429,6 +429,8 @@ mod win {
 
     impl HookState {
         fn emit(&self, e: GameWindowEvent) {
+            #[cfg(debug_assertions)]
+            eprintln!("[game_window] {e:?}");
             let _ = self.inner.tx.send(e);
         }
 
@@ -494,6 +496,8 @@ mod win {
         }
 
         unsafe fn handle_new_foreground(&mut self, hwnd: isize) {
+            #[cfg(debug_assertions)]
+            eprintln!("[game_window] foreground {hwnd:#x} title={:?}", get_title(hwnd));
             self.foreground_window = hwnd;
             if let Some(hook) = self.fg_namechange_hook.take() {
                 let _ = UnhookWinEvent(hook);

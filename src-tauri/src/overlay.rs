@@ -573,6 +573,19 @@ impl GameOverlay {
     ) {
         use broadcast::error::RecvError;
         let mut throttle = Throttle::new(Duration::from_millis(34)); // 30fps
+
+        // The tracker starts before this task subscribes: if the game was
+        // already attached (e.g. it was in front when the app started), replay it.
+        if let (Some(_), Some(bounds)) = (self.tracker.hwnd(self.game), self.tracker.bounds(self.game)) {
+            let game = self.game;
+            self.handle_game_event(GameWindowEvent::Attach { game, has_access: None, bounds }, &mut throttle);
+            if self.tracker.is_focused(game) {
+                self.handle_game_event(GameWindowEvent::Focus { game }, &mut throttle);
+            } else {
+                self.handle_game_event(GameWindowEvent::Blur { game }, &mut throttle);
+            }
+        }
+
         let mut overlay_focused = false;
         let mut fg_open = true;
         let mut server_open = true;
