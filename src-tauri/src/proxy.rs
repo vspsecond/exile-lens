@@ -1,12 +1,40 @@
 //! AGENT B. Port of `main/src/proxy.ts` (both apps).
 //!
 //! `/proxy/<host>/<rest>` -> `https://<host>/<rest>` if `host` is allowed for
-//! the game. Request: drop `sec-*`, `host`, `origin`, `content-length`
-//! headers, set a browser-like user agent, keep a shared cookie store.
-//! Response: pass status + headers through (incl. `x-rate-limit-*`), drop
-//! `content-encoding` (body is decoded), strip `Partitioned` from `set-cookie`.
+//! the game (unknown host -> 403). Only https upstream; redirects are followed
+//! only to allowed https hosts (anything else fails with 502).
+//!
+//! Request: drop `sec-*`, `host`, `origin`, `referer`, `content-length`,
+//! `cookie`, `accept-encoding`, `user-agent` and hop-by-hop headers, set a
+//! browser-like user agent ending with ` ExileLens/<version>`. Cookies come
+//! only from the proxy's own cookie store (never from the page). Request
+//! bodies are streamed and limited to [`MAX_REQUEST_BODY`].
+//!
+//! Response: pass status + headers through (incl. `x-rate-limit-*`). The body
+//! is decoded by reqwest (which then drops `content-encoding` and
+//! `content-length`) and streamed. `set-cookie` never reaches the page (the
+//! cookies stay in the proxy's jar, so the `Partitioned` workaround of the TS
+//! code is not needed), hop-by-hop headers and `content-length` are dropped.
 
+use crate::logger::Logger;
 use crate::types::Game;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use futures_util::StreamExt;
+use reqwest::Url;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Largest request body forwarded upstream (trade search queries are a few KiB).
+pub const MAX_REQUEST_BODY: u64 = 1024 * 1024;
+
+/// Chrome major version the proxy pretends to be (WebView2 on the target PCs).
+const CHROME_VERSION: &str = "158.0.0.0";
+
+const MAX_REDIRECTS: usize = 10;
 
 /// Allowed upstream hosts per game (`PROXY_HOSTS`).
 pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
@@ -40,4 +68,351 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
 
 pub fn is_allowed(game: Game, host: &str) -> bool {
     allowed_hosts(game).contains(&host)
+}
+
+/// Browser-like user agent sent upstream.
+pub fn user_agent(version: &str) -> String {
+    format!(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
+         Chrome/{CHROME_VERSION} Safari/537.36 ExileLens/{version}"
+    )
+}
+
+/// Maps the request target (`/proxy/<host>/<rest>?<query>`, raw, not decoded)
+/// to the upstream URL. `Err(403)` for hosts that are not allowed, `Err(400)`
+/// for anything malformed.
+pub fn target_url(game: Game, path_and_query: &str) -> Result<Url, StatusCode> {
+    let rest = path_and_query
+        .strip_prefix("/proxy/")
+        .ok_or(StatusCode::NOT_FOUND)?;
+    let split = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(split);
+    if !is_allowed(game, host) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let url = if tail.starts_with('/') {
+        format!("https://{host}{tail}")
+    } else {
+        format!("https://{host}/{tail}")
+    };
+    let url = Url::parse(&url).map_err(|_| StatusCode::BAD_REQUEST)?;
+    // defence in depth: the parsed URL must still point at the allowed host
+    if url.scheme() != "https"
+        || url.host_str() != Some(host)
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(url)
+}
+
+/// Redirect targets the proxy may follow.
+pub fn redirect_allowed(game: Game, url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|h| is_allowed(game, h))
+}
+
+fn is_hop_by_hop(name: &str) -> bool {
+    matches!(
+        name,
+        "connection"
+            | "keep-alive"
+            | "proxy-connection"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+    )
+}
+
+/// Request headers (lowercase names) that are passed upstream.
+pub fn forward_request_header(name: &str) -> bool {
+    !(name.starts_with("sec-")
+        || is_hop_by_hop(name)
+        || matches!(
+            name,
+            "host"
+                | "origin"
+                | "referer"
+                | "content-length"
+                | "cookie"
+                | "cookie2"
+                | "user-agent"
+                | "accept-encoding"
+                | "expect"
+                | "forwarded"
+                | "via"
+                | "x-forwarded-for"
+                | "x-forwarded-host"
+                | "x-forwarded-proto"
+                | "x-real-ip"
+        ))
+}
+
+/// Response headers (lowercase names) that are passed to the page.
+pub fn forward_response_header(name: &str) -> bool {
+    !(is_hop_by_hop(name)
+        || matches!(
+            name,
+            "set-cookie" | "set-cookie2" | "content-length" | "alt-svc" | "strict-transport-security"
+        ))
+}
+
+pub struct Proxy {
+    game: Game,
+    client: reqwest::Client,
+    logger: Arc<Logger>,
+}
+
+impl Proxy {
+    pub fn new(game: Game, version: &str, logger: Arc<Logger>) -> anyhow::Result<Self> {
+        let policy = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= MAX_REDIRECTS {
+                attempt.error("too many redirects")
+            } else if redirect_allowed(game, attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.error("redirect to a host that is not allowed")
+            }
+        });
+        let client = reqwest::Client::builder()
+            .user_agent(user_agent(version))
+            .cookie_store(true)
+            .redirect(policy)
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(20))
+            .read_timeout(Duration::from_secs(60))
+            .build()?;
+        Ok(Self { game, client, logger })
+    }
+
+    pub fn game(&self) -> Game {
+        self.game
+    }
+
+    /// Handles one `/proxy/...` request (the caller has already checked trust).
+    pub async fn forward(&self, req: Request) -> Response {
+        let target = req
+            .uri()
+            .path_and_query()
+            .map(|pq| pq.as_str())
+            .unwrap_or("/");
+        let url = match target_url(self.game, target) {
+            Ok(url) => url,
+            Err(status) => return status.into_response(),
+        };
+        let host = url.host_str().unwrap_or_default().to_string();
+
+        let (parts, body) = req.into_parts();
+
+        let declared_len = match parts.headers.get(header::CONTENT_LENGTH) {
+            None => None,
+            Some(v) => match v.to_str().ok().and_then(|s| s.trim().parse::<u64>().ok()) {
+                Some(n) => Some(n),
+                None => return StatusCode::BAD_REQUEST.into_response(),
+            },
+        };
+        if declared_len.is_some_and(|n| n > MAX_REQUEST_BODY) {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        }
+        let chunked = parts.headers.contains_key(header::TRANSFER_ENCODING);
+
+        let mut headers = HeaderMap::new();
+        for (name, value) in &parts.headers {
+            if forward_request_header(name.as_str()) {
+                headers.append(name.clone(), value.clone());
+            }
+        }
+
+        let mut upstream = self.client.request(parts.method.clone(), url);
+        let too_large = Arc::new(AtomicBool::new(false));
+        let has_body = match declared_len {
+            Some(n) => n > 0,
+            None => chunked && parts.method != Method::GET && parts.method != Method::HEAD,
+        };
+        if has_body {
+            if let Some(n) = declared_len {
+                headers.insert(header::CONTENT_LENGTH, HeaderValue::from(n));
+            }
+            let flag = too_large.clone();
+            let mut seen: u64 = 0;
+            type BoxError = Box<dyn std::error::Error + Send + Sync>;
+            let stream = body.into_data_stream().map(move |chunk| -> Result<axum::body::Bytes, BoxError> {
+                let chunk = chunk.map_err(|e| -> BoxError { Box::new(e) })?;
+                seen += chunk.len() as u64;
+                if seen > MAX_REQUEST_BODY {
+                    flag.store(true, Ordering::Relaxed);
+                    return Err(BoxError::from("request body too large"));
+                }
+                Ok(chunk)
+            });
+            upstream = upstream.body(reqwest::Body::wrap_stream(stream));
+        }
+        upstream = upstream.headers(headers);
+
+        let res = match upstream.send().await {
+            Ok(res) => res,
+            Err(err) => {
+                if too_large.load(Ordering::Relaxed) {
+                    return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+                }
+                self.logger
+                    .write(&format!("error [cors-proxy] {} ({host})", error_chain(&err)));
+                let status = if err.is_timeout() {
+                    StatusCode::GATEWAY_TIMEOUT
+                } else {
+                    StatusCode::BAD_GATEWAY
+                };
+                return status.into_response();
+            }
+        };
+
+        let mut response = Response::builder().status(res.status());
+        if let Some(out) = response.headers_mut() {
+            copy_response_headers(res.headers(), out);
+        }
+        let logger = self.logger.clone();
+        let body = res.bytes_stream().map(move |chunk| {
+            if let Err(err) = &chunk {
+                logger.write(&format!("error [cors-proxy] {} ({host})", error_chain(err)));
+            }
+            chunk
+        });
+        response
+            .body(Body::from_stream(body))
+            .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+    }
+}
+
+fn copy_response_headers(from: &HeaderMap, to: &mut HeaderMap) {
+    for (name, value) in from {
+        if forward_response_header(name.as_str()) {
+            to.append(name.clone(), value.clone());
+        }
+    }
+}
+
+fn error_chain(err: &dyn std::error::Error) -> String {
+    let mut msg = err.to_string();
+    let mut source = err.source();
+    while let Some(s) = source {
+        msg.push_str(": ");
+        msg.push_str(&s.to_string());
+        source = s.source();
+    }
+    msg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_urls() {
+        let ok = target_url(Game::Poe1, "/proxy/www.pathofexile.com/api/trade/search/Standard?a=1").unwrap();
+        assert_eq!(ok.as_str(), "https://www.pathofexile.com/api/trade/search/Standard?a=1");
+        let ok = target_url(Game::Poe1, "/proxy/poe.ninja").unwrap();
+        assert_eq!(ok.as_str(), "https://poe.ninja/");
+        let ok = target_url(Game::Poe1, "/proxy/poe.ninja?x=1").unwrap();
+        assert_eq!(ok.as_str(), "https://poe.ninja/?x=1");
+        assert_eq!(
+            target_url(Game::Poe2, "/proxy/api.exiledexchange2.dev/x").unwrap().host_str(),
+            Some("api.exiledexchange2.dev")
+        );
+    }
+
+    #[test]
+    fn target_url_rejects() {
+        let forbidden = [
+            "/proxy/evil.com/x",
+            "/proxy/api.exiledexchange2.dev/x", // PoE 2 only
+            "/proxy/www.pathofexile.com:8443/x",
+            "/proxy/www.pathofexile.com@evil.com/x",
+            "/proxy/user@www.pathofexile.com/x",
+            "/proxy/www.pathofexile.com.evil.com/x",
+            "/proxy/WWW.PATHOFEXILE.COM/x",
+            "/proxy/www.pathofexile.com%2fevil/x",
+            "/proxy/www.pathofexile.com\\@evil.com/x",
+            "/proxy/127.0.0.1/x",
+            "/proxy//x",
+        ];
+        for t in forbidden {
+            assert_eq!(target_url(Game::Poe1, t).unwrap_err(), StatusCode::FORBIDDEN, "{t}");
+        }
+        assert_eq!(target_url(Game::Poe1, "/config").unwrap_err(), StatusCode::NOT_FOUND);
+        // path tricks stay on the allowed host
+        let u = target_url(Game::Poe1, "/proxy/poe.ninja/@evil.com/../x").unwrap();
+        assert_eq!(u.host_str(), Some("poe.ninja"));
+        let u = target_url(Game::Poe1, "/proxy/poe.ninja/\\\\evil.com/x").unwrap();
+        assert_eq!(u.host_str(), Some("poe.ninja"));
+        let u = target_url(Game::Poe1, "/proxy/poe.ninja//evil.com/x").unwrap();
+        assert_eq!(u.host_str(), Some("poe.ninja"));
+    }
+
+    #[test]
+    fn redirects() {
+        let ok = Url::parse("https://www.pathofexile.com/trade").unwrap();
+        assert!(redirect_allowed(Game::Poe1, &ok));
+        for bad in [
+            "http://www.pathofexile.com/trade",
+            "https://evil.com/",
+            "https://www.pathofexile.com:444/",
+            "https://u:p@www.pathofexile.com/",
+            "file:///C:/Windows/win.ini",
+        ] {
+            assert!(!redirect_allowed(Game::Poe1, &Url::parse(bad).unwrap()), "{bad}");
+        }
+    }
+
+    #[test]
+    fn header_filters() {
+        for h in [
+            "sec-fetch-site",
+            "sec-ch-ua",
+            "host",
+            "origin",
+            "referer",
+            "content-length",
+            "cookie",
+            "user-agent",
+            "accept-encoding",
+            "connection",
+            "transfer-encoding",
+        ] {
+            assert!(!forward_request_header(h), "{h}");
+        }
+        for h in ["content-type", "accept", "accept-language", "x-requested-with"] {
+            assert!(forward_request_header(h), "{h}");
+        }
+        for h in ["set-cookie", "transfer-encoding", "content-length", "connection"] {
+            assert!(!forward_response_header(h), "{h}");
+        }
+        for h in [
+            "x-rate-limit-policy",
+            "x-rate-limit-rules",
+            "x-rate-limit-ip",
+            "x-rate-limit-ip-state",
+            "x-rate-limit-account",
+            "x-rate-limit-account-state",
+            "retry-after",
+            "content-type",
+            "content-encoding",
+        ] {
+            assert!(forward_response_header(h), "{h}");
+        }
+    }
+
+    #[test]
+    fn ua_ends_with_app_version() {
+        let ua = user_agent("1.2.3");
+        assert!(ua.starts_with("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"));
+        assert!(ua.ends_with(" ExileLens/1.2.3"));
+    }
 }
