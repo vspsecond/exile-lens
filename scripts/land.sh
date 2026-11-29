@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Lands the current work branch: waits for its PR's CI, then fast-forwards the
+# default branch (main / lite) to it. No merge commit is created on GitHub, so
+# every commit keeps the vspsecond no-reply identity (GitHub's own squash or
+# merge commits would carry the account's personal email). GitHub marks the
+# PR as merged. Run it inside the repo clone, on the work branch.
+# Usage: bash exile-lens/scripts/land.sh
+set -euo pipefail
+
+branch=$(git branch --show-current)
+base=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+case "$branch" in ""|main|lite) echo "Run this on a work branch, not '$branch'." >&2; exit 1 ;; esac
+[ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Commit or stash your changes first." >&2; exit 1; }
+
+git fetch --quiet origin
+if ! git merge-base --is-ancestor "origin/$base" HEAD; then
+  echo "origin/$base moved on. Rebase, push and let CI run again:" >&2
+  echo "  git rebase origin/$base && git push --force-with-lease && bash $0" >&2
+  exit 1
+fi
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$branch" 2>/dev/null)" ] ||
+  { echo "Push the branch first (git push -u origin $branch)." >&2; exit 1; }
+
+pr=$(gh pr view --json number,state --jq 'select(.state == "OPEN") | .number' 2>/dev/null || true)
+[ -n "$pr" ] || { echo "No open PR for $branch: gh pr create --base $base ..." >&2; exit 1; }
+echo "Waiting for CI on PR #$pr ..."
+for _ in $(seq 30); do  # checks take a moment to appear after a push
+  out=$(gh pr checks "$pr" 2>&1) && break
+  case $out in *"no checks reported"*) sleep 10 ;; *) break ;; esac
+done
+gh pr checks "$pr" --watch --fail-fast --interval 15 >/dev/null || { gh pr checks "$pr"; echo "CI failed: fix it first." >&2; exit 1; }
+
+git push --quiet origin "HEAD:refs/heads/$base"
+git switch --quiet "$base"
+git pull --quiet --ff-only origin "$base"
+git push --quiet origin --delete "$branch" 2>/dev/null || true
+git branch --quiet -D "$branch"
+echo "Landed $branch on $base: $(git log -1 --format='%h %s') (PR #$pr $(gh pr view "$pr" --json state --jq .state))"

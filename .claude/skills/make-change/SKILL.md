@@ -43,7 +43,7 @@ behaviour with `Host.isExileLens`.
    which version.
 3. `./scripts/build.ps1` → `exile-lens-build\` (installer + portable) so the
    user can try it before merging.
-4. Land it with `merge-and-release`: PRs, CI, squash merge; the merge to
+4. Land it with `merge-and-release`: PRs, CI, `scripts/land.sh`; the merge to
    `main` publishes the release.
 5. Tell the user what changed, where, how it was verified, which version it
    released as (link), and what to test in game.

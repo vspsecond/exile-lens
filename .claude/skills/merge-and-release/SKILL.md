@@ -1,6 +1,6 @@
 ---
 name: merge-and-release
-description: Finish any piece of work the Exile Lens way without being told - work on a feat/fix/chore branch, decide the SemVer level yourself by writing the CHANGELOG entry (Breaking=major, Added/Changed=minor, Fixed/Updated=patch, none for docs/CI), open the PR, wait for CI, squash-merge to main (or lite), and let release.yml bump the version, tag vX.Y.Z and publish the installer and portable zip. Use whenever work is ready to land, or the user asks to release, publish, push to main or make a version.
+description: Finish any piece of work the Exile Lens way without being told - work on a feat/fix/chore branch, decide the SemVer level yourself by writing the CHANGELOG entry (Breaking=major, Added/Changed=minor, Fixed/Updated=patch, none for docs/CI), open the PR, land it with scripts/land.sh (waits for CI, fast-forwards main or lite; never GitHub merge commits), and let release.yml bump the version, tag vX.Y.Z and publish the installer and portable zip. Use whenever work is ready to land, or the user asks to release, publish, push to main or make a version.
 ---
 
 # Merge and release
@@ -40,17 +40,22 @@ Forks first (when they changed), then exile-lens:
 
 1. Fork: `bash scripts/check.sh`, push the branch,
    `gh pr create -R vspsecond/<fork> --base lite --title "<subject>" --body "<what and why>"`,
-   `gh pr checks --watch`, then `gh pr merge --squash --delete-branch --author-email 362398084+vspsecond@users.noreply.github.com`.
+   then `bash ../exile-lens/scripts/land.sh` (waits for CI, fast-forwards `lite`).
 2. exile-lens: on its branch, `git submodule update --remote frontends/poe1 frontends/poe2`
    if a fork changed (commit `Bump frontends (...)`; if `bump-frontends` already
    moved them on main, `git rebase origin/main` drops that part), Rust checks,
    CHANGELOG entry, push, `gh pr create --base main ...`.
-3. `gh pr checks --watch` (the `changelog` job prints the release the merge
-   will make; a warning means an app change has no entry - add one or confirm
-   that no release is intended). Green → `gh pr merge --squash --delete-branch --author-email 362398084+vspsecond@users.noreply.github.com`.
-4. Locally: `git switch main && git pull --ff-only` (same for forks: `lite`).
+3. `bash scripts/land.sh` (waits for CI, fast-forwards `main`, deletes the
+   branch). The PR's `changelog` job prints the release the merge will make;
+   a warning means an app change has no entry - add one or confirm that no
+   release is intended.
 
-PRs carrying upstream history (`upstream-sync`) use `gh pr merge --merge --author-email 362398084+vspsecond@users.noreply.github.com`.
+Every commit on the branch lands as it is (no squash): keep them clean, each
+one following the Commits rules. Never `gh pr merge` or the GitHub merge
+button: their commits carry the account's personal email.
+
+Upstream merges are made locally on `lite` (merge commit as vspsecond) and
+pushed; an open `upstream-sync` PR then closes itself.
 
 ## 4. The release (automatic)
 

@@ -63,12 +63,16 @@ clone: it sets identity, hooks, line endings and remotes in every repo.
   kind: `feat/<slug>` (new or changed behaviour), `fix/<slug>` (bug fix),
   `chore/<slug>` (docs, CI, skills, refactors, dependencies). One topic per
   branch; use the same branch name in every repo the change touches.
-- PR title = the commit subject the change will have (plain sentence, see
-  Commits). Merge with **squash** once CI is green, then delete the branch:
-  (always with `--author-email`: without it GitHub writes the account's
-  personal email into the merge commit)
-  `gh pr merge --squash --delete-branch --author-email 362398084+vspsecond@users.noreply.github.com`. Exception: PRs that carry upstream
-  history (`upstream-sync`) are merged with `--merge`, never squashed.
+- Each commit on the branch follows the Commits rules (they all land as
+  they are); PR title = the main commit subject.
+- Land with `bash ../exile-lens/scripts/land.sh` (from the repo clone, on the
+  branch): it waits for CI, then **fast-forwards** the default branch to the
+  branch, deletes it, and GitHub marks the PR merged. Never use the GitHub
+  merge button or `gh pr merge`: GitHub's merge and squash commits carry the
+  account's personal email, which breaks the identity rule. If the default
+  branch moved on, `land.sh` says to rebase the branch and push it again.
+  Upstream-sync PRs: merge `upstream/master` locally on `lite` (merge commit
+  as vspsecond) and push; the PR closes itself.
 - A change spanning a fork and exile-lens: merge the fork PR first, then
   open the exile-lens PR with the submodule bump and the CHANGELOG entry.
 
@@ -157,7 +161,7 @@ trigger CI like a normal push.
   new or changed), `update-from-upstream` (take the original apps' changes and
   adapt them, incl. porting `main/` to Rust), `repo-status`. Building blocks:
   `merge-and-release` (branch, CHANGELOG entry = version decision, PR,
-  squash merge, automatic release), `upstream-sync`, `bump-frontends`, `overlay-test`.
+  land.sh fast-forward, automatic release), `upstream-sync`, `bump-frontends`, `overlay-test`.
 - Every session starts with `scripts/status.sh` output (workspace
   SessionStart hook from `workspace/settings.json`); the workspace
   `CLAUDE.md` comes from `workspace/CLAUDE.md` and imports this file and

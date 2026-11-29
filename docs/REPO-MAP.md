@@ -56,6 +56,7 @@ static/            placeholder frontendDist
 scripts/build.ps1  full build → exile-lens-build
 scripts/changelog.sh  CHANGELOG entries → next SemVer version, release notes (used by release.yml)
 scripts/status.sh  state of all repos (runs at the start of every Claude session)
+scripts/land.sh    land a work branch: wait for CI, fast-forward main/lite (no GitHub merge commits)
 scripts/setup-workspace.sh, scripts/set-bot-token.ps1
 scripts/test/      overlay-test.ps1 (+ cdp.mjs, netlog.mjs)
 docs/              ARCHITECTURE, DESIGN (Dark glass tokens), CONVENTIONS, MAINTENANCE, this map
