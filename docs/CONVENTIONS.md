@@ -65,7 +65,9 @@ clone: it sets identity, hooks, line endings and remotes in every repo.
   branch; use the same branch name in every repo the change touches.
 - PR title = the commit subject the change will have (plain sentence, see
   Commits). Merge with **squash** once CI is green, then delete the branch:
-  `gh pr merge --squash --delete-branch`. Exception: PRs that carry upstream
+  (always with `--author-email`: without it GitHub writes the account's
+  personal email into the merge commit)
+  `gh pr merge --squash --delete-branch --author-email 362398084+vspsecond@users.noreply.github.com`. Exception: PRs that carry upstream
   history (`upstream-sync`) are merged with `--merge`, never squashed.
 - A change spanning a fork and exile-lens: merge the fork PR first, then
   open the exile-lens PR with the submodule bump and the CHANGELOG entry.

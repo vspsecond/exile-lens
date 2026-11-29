@@ -40,17 +40,17 @@ Forks first (when they changed), then exile-lens:
 
 1. Fork: `bash scripts/check.sh`, push the branch,
    `gh pr create -R vspsecond/<fork> --base lite --title "<subject>" --body "<what and why>"`,
-   `gh pr checks --watch`, then `gh pr merge --squash --delete-branch`.
+   `gh pr checks --watch`, then `gh pr merge --squash --delete-branch --author-email 362398084+vspsecond@users.noreply.github.com`.
 2. exile-lens: on its branch, `git submodule update --remote frontends/poe1 frontends/poe2`
    if a fork changed (commit `Bump frontends (...)`; if `bump-frontends` already
    moved them on main, `git rebase origin/main` drops that part), Rust checks,
    CHANGELOG entry, push, `gh pr create --base main ...`.
 3. `gh pr checks --watch` (the `changelog` job prints the release the merge
    will make; a warning means an app change has no entry - add one or confirm
-   that no release is intended). Green → `gh pr merge --squash --delete-branch`.
+   that no release is intended). Green → `gh pr merge --squash --delete-branch --author-email 362398084+vspsecond@users.noreply.github.com`.
 4. Locally: `git switch main && git pull --ff-only` (same for forks: `lite`).
 
-PRs carrying upstream history (`upstream-sync`) use `gh pr merge --merge`.
+PRs carrying upstream history (`upstream-sync`) use `gh pr merge --merge --author-email 362398084+vspsecond@users.noreply.github.com`.
 
 ## 4. The release (automatic)
 
