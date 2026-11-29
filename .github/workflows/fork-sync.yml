@@ -102,7 +102,7 @@ jobs:
               echo '```'
             fi
             echo
-            echo "Resolve locally with the \`upstream-sync\` Claude skill (exile-lens), or merge here once fixed."
+            echo "Resolve locally with the \`upstream-sync\` Claude skill (exile-lens). Do not use the merge button: its commit would carry the personal email."
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > "$RUNNER_TEMP/body.md"
           if [ "$RESULT" = conflict ]; then reason=conflicts; else reason="check failed"; fi
