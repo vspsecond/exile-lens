@@ -82,7 +82,7 @@ jobs:
           submodules: true
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26 # same as the dev PC: npm 11.20 reads the PoE 2 lock file; older npm refuses it
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
