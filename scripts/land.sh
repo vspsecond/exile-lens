@@ -10,7 +10,7 @@ set -euo pipefail
 branch=$(git branch --show-current)
 # Always our repo (origin): with an upstream remote, gh would otherwise pick
 # the original project.
-repo=$(git remote get-url origin | sed -E "s#^https://github.com/##; s#.git$##")
+repo=$(git remote get-url origin | sed -E 's#^https://github.com/##; s#.git$##')
 case "$repo" in vspsecond/*) ;; *) echo "origin is $repo, not a vspsecond repo." >&2; exit 1 ;; esac
 base=$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)
 case "$branch" in ""|main|lite) echo "Run this on a work branch, not '$branch'." >&2; exit 1 ;; esac
