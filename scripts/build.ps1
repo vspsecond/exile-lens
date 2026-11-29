@@ -1,6 +1,8 @@
 # Builds both UIs and Exile Lens (installer + portable folder).
-# Usage (PowerShell, from the repo root):  ./scripts/build.ps1 [-OutDir ..\exile-lens-build]
-param([string]$OutDir = "$PSScriptRoot\..\..\exile-lens-build")
+# Usage (PowerShell, from the repo root):  ./scripts/build.ps1 [-OutDir ..\exile-lens-build] [-SkipUi]
+# -SkipUi: use the UI builds already in frontends/*/renderer/dist (the release
+# workflow builds them on Linux, as upstream does).
+param([string]$OutDir = "$PSScriptRoot\..\..\exile-lens-build", [switch]$SkipUi)
 $root = Resolve-Path "$PSScriptRoot\.."
 $env:Path = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" + $env:Path
 
@@ -15,9 +17,11 @@ Invoke-Step "submodule update" { git -C $root submodule update --init --recursiv
 foreach ($game in "poe1", "poe2") {
   Push-Location "$root\frontends\$game\renderer"
   try {
-    Invoke-Step "$game npm ci" { npm ci --no-audit --no-fund }
-    # The PoE 2 build also generates its *.index.bin lookup files.
-    Invoke-Step "$game build" { npm run build }
+    if (-not $SkipUi) {
+      Invoke-Step "$game npm ci" { npm ci --no-audit --no-fund }
+      # The PoE 2 build also generates its *.index.bin lookup files.
+      Invoke-Step "$game build" { npm run build }
+    }
     if (-not (Test-Path "dist\index.html")) { throw "$game UI build has no index.html" }
   } finally { Pop-Location }
 }

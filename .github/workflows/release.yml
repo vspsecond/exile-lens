@@ -69,8 +69,38 @@ jobs:
           git push origin HEAD:main
           echo "::notice::Prepared release $new (${plan%% *})"
 
-  build:
+  # Both UIs build on Linux, as upstream and the forks' CI do (npm ci of the
+  # PoE 2 lock file fails on the Windows runner).
+  ui:
     needs: plan
+    if: needs.plan.outputs.mode == 'build'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.BOT_TOKEN }}
+          submodules: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Build both UIs
+        run: |
+          for game in poe1 poe2; do
+            (cd "frontends/$game/renderer" && npm ci --no-audit --no-fund && npm run build)
+            test -f "frontends/$game/renderer/dist/index.html"
+          done
+          # Without these, PoE 2 price checks fail.
+          test -f frontends/poe2/renderer/dist/data/en/items-ref.index.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ui-dist
+          path: |
+            frontends/poe1/renderer/dist
+            frontends/poe2/renderer/dist
+          retention-days: 1
+
+  build:
+    needs: [plan, ui]
     if: needs.plan.outputs.mode == 'build'
     runs-on: windows-latest
     env:
@@ -80,16 +110,20 @@ jobs:
         with:
           token: ${{ secrets.BOT_TOKEN }}
           submodules: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: frontends
       - uses: actions/setup-node@v6
         with:
-          node-version: 26 # same as the dev PC: npm 11.20 reads the PoE 2 lock file; older npm refuses it
+          node-version: 24
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
       - name: Build
         shell: pwsh
-        run: ./scripts/build.ps1 -OutDir "$env:RUNNER_TEMP/out"
+        run: ./scripts/build.ps1 -SkipUi -OutDir "$env:RUNNER_TEMP/out"
       - name: Publish v${{ env.VERSION }}
         shell: pwsh
         env:
