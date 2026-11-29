@@ -1,23 +1,36 @@
 # Builds both UIs and Exile Lens (installer + portable folder).
 # Usage (PowerShell, from the repo root):  ./scripts/build.ps1 [-OutDir ..\exile-lens-build]
 param([string]$OutDir = "$PSScriptRoot\..\..\exile-lens-build")
-$ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\.."
 $env:Path = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" + $env:Path
 
-git -C $root submodule update --init --recursive
+# Tools write warnings to stderr; judge each step by its exit code instead.
+function Invoke-Step([string]$name, [scriptblock]$cmd) {
+  & $cmd 2>&1 | ForEach-Object { "$_" }
+  if ($LASTEXITCODE -ne 0) { throw "$name failed (exit code $LASTEXITCODE)" }
+}
+
+Invoke-Step "submodule update" { git -C $root submodule update --init --recursive }
 
 foreach ($game in "poe1", "poe2") {
   Push-Location "$root\frontends\$game\renderer"
-  npm ci --no-audit --no-fund
-  npm run build
-  Pop-Location
+  try {
+    Invoke-Step "$game npm ci" { npm ci --no-audit --no-fund }
+    # The PoE 2 build also generates its *.index.bin lookup files.
+    Invoke-Step "$game build" { npm run build }
+    if (-not (Test-Path "dist\index.html")) { throw "$game UI build has no index.html" }
+  } finally { Pop-Location }
+}
+if (-not (Test-Path "$root\frontends\poe2\renderer\dist\data\en\items-ref.index.bin")) {
+  throw "PoE 2 UI build is missing its index files (price checks would fail)"
 }
 
 Push-Location "$root\src-tauri"
-npx --yes @tauri-apps/cli@2 build --config tauri.release.conf.json
-Pop-Location
+try {
+  Invoke-Step "tauri build" { npx --yes @tauri-apps/cli@2 build --config tauri.release.conf.json }
+} finally { Pop-Location }
 
+$ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Get-ChildItem "$root\src-tauri\target\release\bundle\nsis\*.exe" | Copy-Item -Destination $OutDir -Force
 
