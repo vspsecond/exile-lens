@@ -393,24 +393,12 @@ pub struct GameOverlay {
     hwnd: Mutex<isize>,
     ignore_mouse: Mutex<Option<bool>>,
     create_window: Creator,
-    /// Pause / resume WebView rendering (hidden overlay draws nothing).
-    set_rendering: Box<dyn Fn(bool) + Send + Sync>,
     game_active_tx: watch::Sender<bool>,
 }
 
-/// WebView2 keeps rendering a hidden window unless told otherwise.
-fn set_webview_rendering<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, visible: bool) {
-    use tauri::Manager;
-    let Some(window) = app.get_webview_window(label) else { return };
-    let _ = window.with_webview(move |wv| {
-        #[cfg(windows)]
-        unsafe {
-            let _ = wv.controller().SetIsVisible(visible);
-        }
-        #[cfg(not(windows))]
-        let _ = (wv, visible);
-    });
-}
+// Note: do not pause WebView rendering (`ICoreWebView2Controller::put_IsVisible`)
+// when the overlay hides. The page then counts as hidden and stalls (price
+// check data only loaded after a click), and focus changes race with it.
 
 impl GameOverlay {
     pub fn new<R: tauri::Runtime>(
@@ -424,10 +412,6 @@ impl GameOverlay {
     ) -> Arc<Self> {
         let url = server.app_url();
         let origin = format!("http://127.0.0.1:{}", server.port);
-        let render_app = app.clone();
-        let render_label = format!("overlay-{}", game.id());
-        let set_rendering: Box<dyn Fn(bool) + Send + Sync> =
-            Box::new(move |visible| set_webview_rendering(&render_app, &render_label, visible));
         let create_window: Creator =
             Box::new(move || create_overlay_window(&app, game, &url, &origin));
         let (game_active_tx, _) = watch::channel(false);
@@ -440,7 +424,6 @@ impl GameOverlay {
             hwnd: Mutex::new(0),
             ignore_mouse: Mutex::new(None),
             create_window,
-            set_rendering,
             game_active_tx,
         });
         let server_events = server.subscribe();
@@ -485,14 +468,8 @@ impl GameOverlay {
     fn exec(&self, m: &Machine, op: Op) {
         let hwnd = *self.hwnd.lock();
         match op {
-            Op::ShowInactive => {
-                (self.set_rendering)(true);
-                native::show_inactive(hwnd);
-            }
-            Op::Hide => {
-                native::hide(hwnd);
-                (self.set_rendering)(false);
-            }
+            Op::ShowInactive => native::show_inactive(hwnd),
+            Op::Hide => native::hide(hwnd),
             Op::IgnoreMouse(ignore) => {
                 let mut cur = self.ignore_mouse.lock();
                 if *cur != Some(ignore) {
@@ -586,13 +563,20 @@ impl GameOverlay {
     fn handle_input(&self, ev: InputEvent) {
         let InputEvent::KeyDown { vk, ctrl, alt, shift } = ev else { return };
         let Some(hwnd) = self.hwnd() else { return };
-        if !native::is_foreground(hwnd) {
-            return;
-        }
         let Some(key) = crate::keys::vk_to_key(vk) else { return };
         let code = format_extra_command(key, ctrl, shift, alt);
+        // Keys meant for the overlay: it is the foreground window, or it is
+        // in its interactable state (focus may lag behind or be refused).
+        let foreground = native::is_foreground(hwnd);
+        let interactable = self.machine.lock().is_interactable;
         if code == "Escape" {
-            log::info!("[{}] Esc while the overlay has focus: back to the game", self.game.id());
+            log::info!(
+                "[{}] Esc: overlay foreground={foreground} interactable={interactable}",
+                self.game.id()
+            );
+        }
+        if !foreground && !interactable {
+            return;
         }
         self.with_machine(|m, ops| m.extra_command(&code, ops));
     }
