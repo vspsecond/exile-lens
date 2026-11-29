@@ -287,6 +287,28 @@ impl Machine {
     fn on_overlay_focus(&mut self) {
         self.focus_next = None;
     }
+
+    /// Another app (not the game, not the overlay) became the foreground
+    /// window: the overlay must stop being interactive and get out of the way,
+    /// so it can never cover other apps or pull the game back to the front.
+    fn on_foreground_elsewhere(&mut self, ops: &mut Vec<Op>) {
+        self.focus_next = None;
+        self.target_has_focus = false;
+        if self.is_interactable {
+            self.is_interactable = false;
+            if self.has_window {
+                ops.push(Op::IgnoreMouse(true));
+            }
+            ops.push(Op::FocusChange { game: false, overlay: false, using_hotkey: false });
+        }
+        if self.has_window && self.visible {
+            self.hide(ops);
+        }
+        if self.game_active {
+            self.game_active = false;
+            ops.push(Op::GameActive(false));
+        }
+    }
 }
 
 /// `handleExtraCommands` key formatting (`code` already has "Key"/"Digit"
@@ -565,17 +587,16 @@ impl GameOverlay {
         let Some(hwnd) = self.hwnd() else { return };
         let Some(key) = crate::keys::vk_to_key(vk) else { return };
         let code = format_extra_command(key, ctrl, shift, alt);
-        // Keys meant for the overlay: it is the foreground window, or it is
-        // in its interactable state (focus may lag behind or be refused).
+        // Only keys typed into the overlay itself (never other apps' keys).
         let foreground = native::is_foreground(hwnd);
-        let interactable = self.machine.lock().is_interactable;
         if code == "Escape" {
+            let interactable = self.machine.lock().is_interactable;
             log::info!(
                 "[{}] Esc: overlay foreground={foreground} interactable={interactable}",
                 self.game.id()
             );
         }
-        if !foreground && !interactable {
+        if !foreground {
             return;
         }
         self.with_machine(|m, ops| m.extra_command(&code, ops));
@@ -633,6 +654,13 @@ impl GameOverlay {
                     let fg = *foreground.borrow_and_update();
                     let Some(hwnd) = self.hwnd() else { continue };
                     let focused = fg == hwnd;
+                    let game_hwnd = self.tracker.hwnd(self.game);
+                    if fg != 0 && !focused && Some(fg) != game_hwnd {
+                        log::info!("[{}] another app took focus: overlay inactive and hidden", self.game.id());
+                        overlay_focused = false;
+                        self.with_machine(|m, ops| m.on_foreground_elsewhere(ops));
+                        continue;
+                    }
                     if focused != overlay_focused {
                         overlay_focused = focused;
                         if focused {
@@ -940,6 +968,21 @@ mod tests {
         run(&mut m, |m, o| m.on_attach(Some(true), B, o));
         run(&mut m, |m, o| m.on_focus(o));
         m
+    }
+
+    #[test]
+    fn another_app_taking_focus_makes_overlay_inactive_and_hidden() {
+        let mut m = attached();
+        run(&mut m, |m, o| m.assert_overlay_active(o));
+        assert!(m.is_interactable && m.visible);
+        let ops = run(&mut m, |m, o| m.on_foreground_elsewhere(o));
+        assert!(!m.is_interactable && !m.visible && !m.game_active);
+        assert!(ops.contains(&Op::IgnoreMouse(true)));
+        assert!(ops.contains(&Op::Hide));
+        // never pulls the game (or the overlay) to the front
+        assert!(!ops.contains(&Op::FocusGame) && !ops.contains(&Op::FocusOverlay));
+        // nothing left to do the second time
+        assert!(run(&mut m, |m, o| m.on_foreground_elsewhere(o)).is_empty());
     }
 
     #[test]
