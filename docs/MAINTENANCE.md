@@ -36,15 +36,16 @@ Fine-grained tokens → Generate new token.
 - Permissions: Contents RW, Pull requests RW, Issues RW (labels),
   Workflows RW, Actions RW (start `bump-frontends`), Metadata R.
 
-Store it in all three repos without it passing through anything else
-(PowerShell, paste when asked):
+Store it in all three repos (PowerShell, from the workspace folder):
 
 ```
-foreach ($r in "exile-lens", "awakened-poe-trade", "exiled-exchange-2") { gh secret set BOT_TOKEN -R vspsecond/$r }
+./exile-lens/scripts/set-bot-token.ps1 -Open   # opens the page, lists the settings
+# copy the new token, then:
+./exile-lens/scripts/set-bot-token.ps1         # reads the clipboard, sets the secret, clears it
 ```
 
-When it expires, the sync and bump jobs fail with 401: create a new token and
-run the same command.
+When it expires, the sync and bump jobs fail with 401 and `status.sh` still
+shows it as set: create a new token and run the script again.
 
 ## Minutes
 

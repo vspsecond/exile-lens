@@ -104,7 +104,13 @@ trigger CI like a normal push.
 ## Claude Code
 
 - Skills live in `exile-lens/.claude/skills/` (also reached from the
-  workspace root through the junction): `upstream-sync`, `bump-frontends`,
-  `release`, `overlay-test`.
+  workspace root through the junction). On request: `make-change` (anything
+  new or changed), `update-from-upstream` (take the original apps' changes and
+  adapt them, incl. porting `main/` to Rust), `repo-status`. Building blocks:
+  `upstream-sync`, `bump-frontends`, `release`, `overlay-test`.
+- Every session starts with `scripts/status.sh` output (workspace
+  SessionStart hook from `workspace/settings.json`); the workspace
+  `CLAUDE.md` comes from `workspace/CLAUDE.md` and imports this file and
+  `REPO-MAP.md`.
 - Tests that send keys (`overlay-test`) only run against the dummy game
   window and abort if anything else has focus.

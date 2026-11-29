@@ -6,6 +6,8 @@ shared workflows, Claude skills and the rules for all three repos.
 
 @docs/CONVENTIONS.md
 
+@docs/REPO-MAP.md
+
 ## Working here
 
 - Shell: PowerShell needs `$env:Path = "C:\Program Files\nodejs;$env:USERPROFILE\.cargo\bin;" + $env:Path`.

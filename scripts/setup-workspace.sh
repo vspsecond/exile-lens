@@ -42,14 +42,12 @@ configure "$ws/exiled-exchange-2" https://github.com/kvan7/Exiled-Exchange-2.git
 configure "$hub/frontends/poe1" https://github.com/SnosMe/awakened-poe-trade.git
 configure "$hub/frontends/poe2" https://github.com/kvan7/Exiled-Exchange-2.git
 
-# Workspace-level Claude Code files (the workspace folder is not a repo).
-if [ ! -e "$ws/CLAUDE.md" ]; then
-  printf '%s\n' '# poe-trade-fork workspace' '' \
-    'Rules for every repo here (identity, commits, CI, skills):' \
-    '@exile-lens/docs/CONVENTIONS.md' > "$ws/CLAUDE.md"
-  echo "ok   $ws/CLAUDE.md"
-fi
+# Workspace-level Claude Code files (the workspace folder is not a repo):
+# always refreshed from the versioned copies in exile-lens/workspace/.
 mkdir -p "$ws/.claude"
+cp "$hub/workspace/CLAUDE.md" "$ws/CLAUDE.md"
+cp "$hub/workspace/settings.json" "$ws/.claude/settings.json"
+echo "ok   $ws/CLAUDE.md, $ws/.claude/settings.json (session status hook)"
 if [ ! -e "$ws/.claude/skills" ]; then
   # A junction: one copy of the skills, versioned in exile-lens.
   cmd //c mklink //J "$(cygpath -w "$ws/.claude/skills")" "$(cygpath -w "$hub/.claude/skills")" >/dev/null
