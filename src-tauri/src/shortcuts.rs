@@ -288,6 +288,11 @@ impl Inner {
                 );
             }
             Action::CopyItem { focus_overlay, target } => {
+                log::info!(
+                    "[{}] hotkey {:?}: copy item for {target} (focus overlay: {focus_overlay})",
+                    self.game.id(),
+                    entry.shortcut
+                );
                 self.copy_item(&entry, target, *focus_overlay).await;
             }
             Action::TestOnly => {}

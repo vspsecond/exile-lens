@@ -542,6 +542,9 @@ impl GameOverlay {
     }
 
     fn handle_game_event(&self, ev: GameWindowEvent, throttle: &mut Throttle) {
+        if !matches!(ev, GameWindowEvent::MoveResize { .. }) {
+            log::info!("[{}] game window: {ev:?}", self.game.id());
+        }
         match ev {
             GameWindowEvent::Attach { has_access, bounds, .. } => {
                 self.ensure_window();
@@ -588,6 +591,9 @@ impl GameOverlay {
         }
         let Some(key) = crate::keys::vk_to_key(vk) else { return };
         let code = format_extra_command(key, ctrl, shift, alt);
+        if code == "Escape" {
+            log::info!("[{}] Esc while the overlay has focus: back to the game", self.game.id());
+        }
         self.with_machine(|m, ops| m.extra_command(&code, ops));
     }
 

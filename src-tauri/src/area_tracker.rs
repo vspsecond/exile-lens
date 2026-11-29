@@ -173,6 +173,17 @@ impl AreaTracker {
     }
 
     fn handle_input(&self, ev: &InputEvent, server: &ServerHandle, overlay: &dyn OverlayControl) {
+        if let InputEvent::KeyDown { vk: VK_ESCAPE, ctrl, alt, shift } = *ev {
+            log::info!(
+                "[{}] Esc down: tracking={} grab={:?} interactable={} game_active={} mods={}",
+                self.game.id(),
+                self.tracking.lock().is_some(),
+                *self.escape_hwnd.lock(),
+                overlay.is_interactable(),
+                overlay.is_game_active(),
+                ctrl || alt || shift,
+            );
+        }
         let action = {
             let guard = self.tracking.lock();
             let Some(t) = guard.as_ref() else { return };
@@ -194,6 +205,7 @@ impl AreaTracker {
         match action {
             Action::None => {}
             Action::HideWidget => {
+                log::info!("[{}] closing price check (Esc or mouse moved away)", self.game.id());
                 server.send_event(
                     Target::Broadcast,
                     IpcEvent::new("MAIN->OVERLAY::hide-exclusive-widget", serde_json::Value::Null),
@@ -220,7 +232,9 @@ impl AreaTracker {
     }
 
     fn grab_escape(&self) {
-        if let Some(hwnd) = self.tracker.hwnd(self.game) {
+        let hwnd = self.tracker.hwnd(self.game);
+        log::info!("[{}] price check shown: tracking area, Esc grab on game window {hwnd:?}", self.game.id());
+        if let Some(hwnd) = hwnd {
             *self.escape_hwnd.lock() = Some(hwnd);
             input::set_escape_grab(hwnd);
         }

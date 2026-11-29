@@ -22,26 +22,64 @@ use tauri::{AppHandle, Manager, RunEvent};
 
 const PRODUCT: &str = "Exile Lens";
 
-/// Prints `log` macros to stderr in debug builds.
-struct StderrLog;
+/// `log` macros go to `%APPDATA%\com.vspsecond.exile-lens\exile-lens.log`
+/// (recreated on each start, capped at 1 MB) and to stderr in debug builds.
+/// Only app events are logged: never clipboard or item text.
+struct AppLog {
+    file: Mutex<Option<std::fs::File>>,
+    written: std::sync::atomic::AtomicUsize,
+    start: std::time::Instant,
+}
 
-impl log::Log for StderrLog {
+const LOG_LIMIT: usize = 1024 * 1024;
+
+impl log::Log for AppLog {
     fn enabled(&self, m: &log::Metadata) -> bool {
         m.level() <= log::Level::Info
     }
     fn log(&self, r: &log::Record) {
-        if self.enabled(r.metadata()) {
-            eprintln!("[{}] {}: {}", r.level(), r.target(), r.args());
+        if !self.enabled(r.metadata()) {
+            return;
+        }
+        let line = format!(
+            "{:>9.3}s [{}] {}: {}\n",
+            self.start.elapsed().as_secs_f64(),
+            r.level(),
+            r.target().trim_start_matches("exile_lens_lib::"),
+            r.args()
+        );
+        if cfg!(debug_assertions) {
+            eprint!("{line}");
+        }
+        use std::sync::atomic::Ordering;
+        if self.written.fetch_add(line.len(), Ordering::Relaxed) < LOG_LIMIT {
+            if let Some(file) = self.file.lock().as_mut() {
+                use std::io::Write;
+                let _ = file.write_all(line.as_bytes());
+            }
         }
     }
     fn flush(&self) {}
 }
 
+fn init_log() {
+    // The UI dev mode must not truncate the log of a normal running copy.
+    let file = std::env::var_os("APPDATA").filter(|_| !servers_only()).and_then(|appdata| {
+        let dir = PathBuf::from(appdata).join("com.vspsecond.exile-lens");
+        std::fs::create_dir_all(&dir).ok()?;
+        std::fs::File::create(dir.join("exile-lens.log")).ok()
+    });
+    let logger = Box::leak(Box::new(AppLog {
+        file: Mutex::new(file),
+        written: std::sync::atomic::AtomicUsize::new(0),
+        start: std::time::Instant::now(),
+    }));
+    let _ = log::set_logger(logger).map(|()| log::set_max_level(log::LevelFilter::Info));
+}
+
 pub fn run() {
-    if cfg!(debug_assertions) {
-        static LOGGER: StderrLog = StderrLog;
-        let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Info));
-    }
+    init_log();
+    log::info!("{PRODUCT} v{} starting", env!("CARGO_PKG_VERSION"));
     let mut builder = tauri::Builder::default();
     if !servers_only() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}));
