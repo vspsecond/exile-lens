@@ -15,6 +15,12 @@ configure() { # <clone dir> [upstream url]
   git -C "$dir" config user.name vspsecond
   git -C "$dir" config user.email "$email"
   git -C "$dir" config core.hooksPath .githooks
+  # gh must target our repo, never the upstream one (it guesses from remotes).
+  if command -v gh >/dev/null; then
+    local origin
+    origin=$(git -C "$dir" remote get-url origin | sed -E 's#^https://github.com/##; s#\.git$##')
+    (cd "$dir" && gh repo set-default "$origin" >/dev/null 2>&1) || true
+  fi
   # Byte-for-byte checkouts: the forks keep upstream's own line endings.
   if [ "$(git -C "$dir" config core.autocrlf || true)" != false ]; then
     git -C "$dir" config core.autocrlf false

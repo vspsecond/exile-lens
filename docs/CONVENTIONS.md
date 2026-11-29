@@ -63,6 +63,9 @@ clone: it sets identity, hooks, line endings and remotes in every repo.
   kind: `feat/<slug>` (new or changed behaviour), `fix/<slug>` (bug fix),
   `chore/<slug>` (docs, CI, skills, refactors, dependencies). One topic per
   branch; use the same branch name in every repo the change touches.
+- Every `gh` command names the repo: `-R vspsecond/<repo>`. With an
+  `upstream` remote, gh otherwise targets the original project (SnosMe /
+  kvan7); `setup-workspace.sh` also pins `gh repo set-default` to origin.
 - Each commit on the branch follows the Commits rules (they all land as
   they are); PR title = the main commit subject.
 - Land with `bash ../exile-lens/scripts/land.sh` (from the repo clone, on the

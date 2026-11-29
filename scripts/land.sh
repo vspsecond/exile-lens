@@ -8,7 +8,11 @@
 set -euo pipefail
 
 branch=$(git branch --show-current)
-base=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+# Always our repo (origin): with an upstream remote, gh would otherwise pick
+# the original project.
+repo=$(git remote get-url origin | sed -E "s#^https://github.com/##; s#.git$##")
+case "$repo" in vspsecond/*) ;; *) echo "origin is $repo, not a vspsecond repo." >&2; exit 1 ;; esac
+base=$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)
 case "$branch" in ""|main|lite) echo "Run this on a work branch, not '$branch'." >&2; exit 1 ;; esac
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Commit or stash your changes first." >&2; exit 1; }
 
@@ -21,20 +25,20 @@ fi
 [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$branch" 2>/dev/null)" ] ||
   { echo "Push the branch first (git push -u origin $branch)." >&2; exit 1; }
 
-pr=$(gh pr view --json number,state --jq 'select(.state == "OPEN") | .number' 2>/dev/null || true)
-[ -n "$pr" ] || { echo "No open PR for $branch: gh pr create --base $base ..." >&2; exit 1; }
+pr=$(gh pr view "$branch" -R "$repo" --json number,state --jq 'select(.state == "OPEN") | .number' 2>/dev/null || true)
+[ -n "$pr" ] || { echo "No open PR for $branch: gh pr create -R $repo --base $base ..." >&2; exit 1; }
 echo "Waiting for CI on PR #$pr ..."
 for _ in $(seq 30); do  # checks take a moment to appear after a push
-  out=$(gh pr checks "$pr" 2>&1) && break
+  out=$(gh pr checks "$pr" -R "$repo" 2>&1) && break
   case $out in *"no checks reported"*) sleep 10 ;; *) break ;; esac
 done
 # --watch can also fail on a GitHub API hiccup: decide by the checks' state
 # (gh pr checks exits 0 = passed, 8 = pending, anything else = failed).
 for attempt in 1 2 3 4 5; do
-  gh pr checks "$pr" --watch --fail-fast --interval 15 >/dev/null 2>&1 && break
-  state=0; gh pr checks "$pr" >/dev/null 2>&1 || state=$?
+  gh pr checks "$pr" -R "$repo" --watch --fail-fast --interval 15 >/dev/null 2>&1 && break
+  state=0; gh pr checks "$pr" -R "$repo" >/dev/null 2>&1 || state=$?
   [ "$state" = 0 ] && break
-  if [ "$state" != 8 ] || [ "$attempt" = 5 ]; then gh pr checks "$pr"; echo "CI failed: fix it first." >&2; exit 1; fi
+  if [ "$state" != 8 ] || [ "$attempt" = 5 ]; then gh pr checks "$pr" -R "$repo"; echo "CI failed: fix it first." >&2; exit 1; fi
   sleep 15
 done
 
@@ -43,4 +47,4 @@ git switch --quiet "$base"
 git pull --quiet --ff-only origin "$base"
 git push --quiet origin --delete "$branch" 2>/dev/null || true
 git branch --quiet -D "$branch"
-echo "Landed $branch on $base: $(git log -1 --format='%h %s') (PR #$pr $(gh pr view "$pr" --json state --jq .state))"
+echo "Landed $branch on $base: $(git log -1 --format='%h %s') (PR #$pr $(gh pr view "$pr" -R "$repo" --json state --jq .state))"

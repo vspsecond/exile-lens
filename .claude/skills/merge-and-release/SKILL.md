@@ -44,7 +44,7 @@ Forks first (when they changed), then exile-lens:
 2. exile-lens: on its branch, `git submodule update --remote frontends/poe1 frontends/poe2`
    if a fork changed (commit `Bump frontends (...)`; if `bump-frontends` already
    moved them on main, `git rebase origin/main` drops that part), Rust checks,
-   CHANGELOG entry, push, `gh pr create --base main ...`.
+   CHANGELOG entry, push, `gh pr create -R vspsecond/exile-lens --base main ...`.
 3. `bash scripts/land.sh` (waits for CI, fast-forwards `main`, deletes the
    branch). The PR's `changelog` job prints the release the merge will make;
    a warning means an app change has no entry - add one or confirm that no
