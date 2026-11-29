@@ -28,7 +28,15 @@ for _ in $(seq 30); do  # checks take a moment to appear after a push
   out=$(gh pr checks "$pr" 2>&1) && break
   case $out in *"no checks reported"*) sleep 10 ;; *) break ;; esac
 done
-gh pr checks "$pr" --watch --fail-fast --interval 15 >/dev/null || { gh pr checks "$pr"; echo "CI failed: fix it first." >&2; exit 1; }
+# --watch can also fail on a GitHub API hiccup: decide by the checks' state
+# (gh pr checks exits 0 = passed, 8 = pending, anything else = failed).
+for attempt in 1 2 3 4 5; do
+  gh pr checks "$pr" --watch --fail-fast --interval 15 >/dev/null 2>&1 && break
+  state=0; gh pr checks "$pr" >/dev/null 2>&1 || state=$?
+  [ "$state" = 0 ] && break
+  if [ "$state" != 8 ] || [ "$attempt" = 5 ]; then gh pr checks "$pr"; echo "CI failed: fix it first." >&2; exit 1; fi
+  sleep 15
+done
 
 git push --quiet origin "HEAD:refs/heads/$base"
 git switch --quiet "$base"
