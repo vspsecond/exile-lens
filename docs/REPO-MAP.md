@@ -129,5 +129,5 @@ code is still in `upstream/master` (`git diff --stat upstream/master lite`):
 New items, bases, uniques, stats and translations arrive with the upstream
 merge: upstream regenerates `renderer/public/data/**` and the parser after a
 patch. Prices are live (trade API, poe.ninja) and need no update.
-Flow: upstream → daily `Upstream sync` (or `update-all` on request) → fork
-`lite` → `Bump frontends` → exile-lens `main` → automatic release (`merge-and-release` skill, `release.yml`).
+Flow: upstream → daily mirror to the fork's `upstream-sync` branch + PR →
+merged by hand on request (`update-from-upstream`) into fork `lite` → `Bump frontends` → exile-lens `main` → automatic release (`merge-and-release` skill, `release.yml`).

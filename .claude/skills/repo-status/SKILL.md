@@ -15,7 +15,8 @@ description: Check the state of all three repos (exile-lens and both forks) - lo
    - **needs bump-frontends**: run the `bump-frontends` skill.
    - **failure** in a workflow: `gh run view <id> --log-failed -R vspsecond/<repo>`
      and fix it.
-   - **open PR "Upstream sync"**: resolve with `upstream-sync`.
+   - **open PR "Upstream: N new commits"**: upstream changes are waiting;
+     offer `update-from-upstream` (its body lists the expected conflicts).
    - **BOT_TOKEN MISSING**: ask the user to run `scripts/set-bot-token.ps1`
      (see `docs/MAINTENANCE.md`); the automatic jobs cannot push without it.
 3. Summarise in a few lines: what is current, what needs the user.

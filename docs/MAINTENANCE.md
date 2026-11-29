@@ -50,7 +50,7 @@ shows it as set: create a new token and run the script again.
 ## Minutes
 
 Private repos on the Free plan get 2,000 Actions minutes a month; Windows
-counts double. Normal use: daily syncs and bumps (Linux, ~1 min each when
+counts double. Normal use: daily upstream mirrors and bumps (Linux, ~1 min each when
 nothing changed), CI per exile-lens push (~10 Windows min), weekly
 dependency update. Upstream's macOS packaging job never runs (it is
 disabled, and it only triggers on `master`).

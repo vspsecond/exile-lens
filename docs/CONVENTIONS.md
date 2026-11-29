@@ -166,7 +166,7 @@ Open markers:
 
 | When | Where | What |
 |---|---|---|
-| Daily 05:00 UTC + manual | each fork, `upstream-sync.yml` | Merge upstream `master` into `lite`, run `scripts/check.sh`, push. On conflict or failure: PR `upstream-sync → lite` labelled `upstream-sync` |
+| Daily 05:00 UTC + manual | each fork, `upstream-sync.yml` | Mirror upstream `master` to the `upstream-sync` branch and keep one PR `upstream-sync → lite` ("Upstream: N new commits", label `upstream-sync`) listing the commits and the files that will conflict. Never changes `lite`: merging is done on request (`update-from-upstream` skill) |
 | Push / PR to `lite` | each fork, `lite-ci.yml` | `scripts/check.sh` + identity check |
 | After a fork push + daily 06:00 UTC | exile-lens, `bump-frontends.yml` | Move submodules to the forks' `lite` tips, commit, push |
 | Push / PR to `main` | exile-lens, `ci.yml` | rustfmt, clippy, tests, identity check (Windows) |

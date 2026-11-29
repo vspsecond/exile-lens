@@ -9,9 +9,13 @@ Forks: `awakened-poe-trade` (upstream `SnosMe/awakened-poe-trade`) and
 `exiled-exchange-2` (upstream `kvan7/Exiled-Exchange-2`), both in the
 workspace folder next to `exile-lens`. Rules: `exile-lens/docs/CONVENTIONS.md`.
 
-The daily `Upstream sync` workflow already merges clean updates. You are here
-because it opened a PR labelled `upstream-sync` (conflicts or failing check),
-or the user wants it now.
+Nothing merges upstream automatically: our fork differs a lot, so every
+update is merged here, by hand. The daily `Upstream sync` workflow only
+mirrors upstream into the `upstream-sync` branch and keeps one PR
+("Upstream: N new commits") open that lists the new commits and the files
+that will conflict - read it first (`gh pr view -R vspsecond/<fork> upstream-sync`).
+Merging `upstream/master` (or `origin/upstream-sync`, the same commit) into
+`lite` here closes that PR by itself.
 
 ## Steps
 
