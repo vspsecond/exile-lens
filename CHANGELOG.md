@@ -6,6 +6,8 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+## 0.1.1 - 2026-11-29
+
 ### Fixed
 - PoE 1: Originator's Exalted Orb (new in 3.30) can be price-checked; it showed "Unknown Item".
 
