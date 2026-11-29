@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1F232B"/>
+      <stop offset="1" stop-color="#0B0D11"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0.15" y1="0.1" x2="0.85" y2="0.95">
+      <stop offset="0" stop-color="#F6DDA0"/>
+      <stop offset="0.45" stop-color="#E2B866"/>
+      <stop offset="1" stop-color="#A9792F"/>
+    </linearGradient>
+    <radialGradient id="glass" cx="0.38" cy="0.34" r="0.75">
+      <stop offset="0" stop-color="#2A3040"/>
+      <stop offset="1" stop-color="#0E1117"/>
+    </radialGradient>
+  </defs>
+  <!-- tile -->
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <rect x="33.5" y="33.5" width="957" height="957" rx="214.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="3"/>
+  <!-- lens glass -->
+  <circle cx="512" cy="512" r="262" fill="url(#glass)"/>
+  <!-- gold ring -->
+  <circle cx="512" cy="512" r="262" fill="none" stroke="url(#gold)" stroke-width="92"/>
+  <!-- facet (orb) inside the lens -->
+  <path d="M512 396 L582 512 L512 628 L442 512 Z" fill="url(#gold)" opacity="0.95"/>
+  <!-- glint -->
+  <path d="M372 404 A170 170 0 0 1 452 336" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="22" stroke-linecap="round"/>
+</svg>
