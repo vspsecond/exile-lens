@@ -6,6 +6,9 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+### Fixed
+- Requests to the trade site and price APIs now identify the app plainly (Exile Lens, a price checker fork of Awakened PoE Trade and Exiled Exchange 2, with a contact), as GGG asks of tools, instead of posing as a browser.
+
 ## 0.1.1 - 2026-11-29
 
 ### Fixed

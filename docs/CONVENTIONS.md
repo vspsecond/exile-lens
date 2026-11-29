@@ -42,6 +42,29 @@ clone: it sets identity, hooks, line endings and remotes in every repo.
   hook, and the identity step in CI (fails on any commit that is not
   upstream's and not vspsecond's).
 
+## GGG rules for third-party tools (hard rule)
+
+Exile Lens must stay what GGG allows: a tool that only reads what the player
+copies and shows information. Never build, even when asked:
+
+- More than one server action per key press (buying, whispering several
+  players, crafting or trade loops). One hotkey = one Ctrl+C, one chat
+  message, one stash-tab switch.
+- Any action without the player's key press: auto-clicking, auto-replies,
+  reacting to the game or to whispers by itself.
+- Reading or writing game memory, injecting into the game process, or
+  modifying game files (reading `production_Config.ini` / `client.txt` is fine).
+- Getting around trade API limits: keep the UIs' rate limiter, pass the
+  `x-rate-limit-*` / `retry-after` headers through, no parallel bursts.
+- Hiding who we are: requests from the proxy use our own User-Agent
+  `ExileLens/<version> (PoE price checker; fork of Awakened PoE Trade and
+  Exiled Exchange 2; contact: github.com/vspsecond)` (`proxy.rs`), never a
+  browser string. Changing it: test the trade APIs (incl. an exchange
+  search), poe.ninja and api.exiledexchange2.dev with curl first.
+- GGG branding: own name and icon, "not affiliated with GGG" in the README.
+
+If a request needs any of these, say so and offer an allowed alternative.
+
 ## Commits
 
 - One logical change per commit. Subject in plain English, imperative or

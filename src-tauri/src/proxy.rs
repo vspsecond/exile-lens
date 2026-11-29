@@ -5,8 +5,8 @@
 //! only to allowed https hosts (anything else fails with 502).
 //!
 //! Request: drop `sec-*`, `host`, `origin`, `referer`, `content-length`,
-//! `cookie`, `accept-encoding`, `user-agent` and hop-by-hop headers, set a
-//! browser-like user agent ending with ` ExileLens/<version>`. Cookies come
+//! `cookie`, `accept-encoding`, `user-agent` and hop-by-hop headers, set our
+//! own user agent (`ExileLens/<version> (...; contact ...)`). Cookies come
 //! only from the proxy's own cookie store (never from the page). Request
 //! bodies are streamed and limited to [`MAX_REQUEST_BODY`].
 //!
@@ -30,9 +30,6 @@ use std::time::Duration;
 
 /// Largest request body forwarded upstream (trade search queries are a few KiB).
 pub const MAX_REQUEST_BODY: u64 = 1024 * 1024;
-
-/// Chrome major version the proxy pretends to be (WebView2 on the target PCs).
-const CHROME_VERSION: &str = "158.0.0.0";
 
 const MAX_REDIRECTS: usize = 10;
 
@@ -70,11 +67,14 @@ pub fn is_allowed(game: Game, host: &str) -> bool {
     allowed_hosts(game).contains(&host)
 }
 
-/// Browser-like user agent sent upstream.
+/// User agent sent upstream. GGG asks tools that use its APIs to identify
+/// themselves plainly with a way to contact the developer, so this is not a
+/// browser string. Checked to work with the PoE 1/2 trade APIs (incl. the
+/// exchange search), poe.ninja and api.exiledexchange2.dev.
 pub fn user_agent(version: &str) -> String {
     format!(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
-         Chrome/{CHROME_VERSION} Safari/537.36 ExileLens/{version}"
+        "ExileLens/{version} (PoE price checker; fork of Awakened PoE Trade and \
+         Exiled Exchange 2; contact: github.com/vspsecond)"
     )
 }
 
@@ -493,9 +493,13 @@ mod tests {
     }
 
     #[test]
-    fn ua_ends_with_app_version() {
+    fn ua_identifies_the_app_and_a_contact() {
         let ua = user_agent("1.2.3");
-        assert!(ua.starts_with("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"));
-        assert!(ua.ends_with(" ExileLens/1.2.3"));
+        assert_eq!(
+            ua,
+            "ExileLens/1.2.3 (PoE price checker; fork of Awakened PoE Trade and \
+             Exiled Exchange 2; contact: github.com/vspsecond)"
+        );
+        assert!(!ua.contains("Mozilla"), "must not pose as a browser");
     }
 }
