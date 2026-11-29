@@ -17,8 +17,8 @@ PoE fonts for item names (`font-poe`, `font-poe-sc`) and mod text.
 ## Tokens (implement as Tailwind theme + CSS variables in one place)
 | Token | Value | Use |
 |---|---|---|
-| `--el-bg` | `rgba(12, 14, 18, 0.86)` | panel fill |
-| `--el-bg-raised` | `rgba(28, 31, 38, 0.92)` | headers, inputs, hovered rows, menus |
+| `--el-bg` | `rgba(12, 14, 18, 0.97)` | panel fill |
+| `--el-bg-raised` | `rgba(28, 31, 38, 0.99)` | headers, inputs, hovered rows, menus |
 | `--el-bg-sunken` | `rgba(0, 0, 0, 0.28)` | table bodies, code, sliders track |
 | `--el-border` | `rgba(255, 255, 255, 0.08)` | hairlines, dividers |
 | `--el-border-strong` | `rgba(255, 255, 255, 0.16)` | focused inputs, active tab |
