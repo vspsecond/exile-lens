@@ -489,6 +489,17 @@ impl GameOverlay {
 
     fn exec(&self, m: &Machine, op: Op) {
         let hwnd = *self.hwnd.lock();
+        if !matches!(op, Op::UpdateBounds) {
+            log::info!("[{}] op {op:?} (interactable={})", self.game.id(), m.is_interactable);
+        }
+        let log_focus = matches!(op, Op::FocusOverlay | Op::FocusGame);
+        self.exec_op(m, op, hwnd);
+        if log_focus {
+            log::info!("[{}]   -> foreground now {}", self.game.id(), native::describe(native::foreground()));
+        }
+    }
+
+    fn exec_op(&self, m: &Machine, op: Op, hwnd: isize) {
         match op {
             Op::ShowInactive => native::show_inactive(hwnd),
             Op::Hide => native::hide(hwnd),
@@ -653,9 +664,17 @@ impl GameOverlay {
                     }
                     let fg = *foreground.borrow_and_update();
                     let Some(hwnd) = self.hwnd() else { continue };
-                    let focused = fg == hwnd;
+                    // WebView2 content windows / popups resolve to the overlay.
+                    let fg_root = native::root_owner(fg);
+                    let focused = fg_root == hwnd;
                     let game_hwnd = self.tracker.hwnd(self.game);
-                    if fg != 0 && !focused && Some(fg) != game_hwnd {
+                    log::info!(
+                        "[{}] foreground: {} (overlay={hwnd:#x} game={:#x})",
+                        self.game.id(),
+                        native::describe(fg),
+                        game_hwnd.unwrap_or(0)
+                    );
+                    if fg != 0 && !focused && Some(fg_root) != game_hwnd && !native::is_own_window(fg) {
                         log::info!("[{}] another app took focus: overlay inactive and hidden", self.game.id());
                         overlay_focused = false;
                         self.with_machine(|m, ops| m.on_foreground_elsewhere(ops));
@@ -774,8 +793,51 @@ mod native {
         HWND(v as *mut core::ffi::c_void)
     }
 
+    /// Top-level owner of a window: WebView2's content windows (another
+    /// process) and popups resolve to the overlay window that hosts them.
+    pub fn root_owner(hwnd: isize) -> isize {
+        use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOTOWNER};
+        if hwnd == 0 {
+            return 0;
+        }
+        let root = unsafe { GetAncestor(h(hwnd), GA_ROOTOWNER) }.0 as isize;
+        if root == 0 {
+            hwnd
+        } else {
+            root
+        }
+    }
+
+    /// The window (after `root_owner`) belongs to this process.
+    pub fn is_own_window(hwnd: isize) -> bool {
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h(root_owner(hwnd)), Some(&mut pid)) };
+        pid != 0 && pid == std::process::id()
+    }
+
+    /// For the log: window class, title length and process id (no titles of
+    /// other apps are logged).
+    pub fn describe(hwnd: isize) -> String {
+        use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowThreadProcessId};
+        let mut class = [0u16; 128];
+        let n = unsafe { GetClassNameW(h(hwnd), &mut class) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h(hwnd), Some(&mut pid)) };
+        format!(
+            "hwnd={hwnd:#x} root={:#x} class={} pid={pid} own={}",
+            root_owner(hwnd),
+            String::from_utf16_lossy(&class[..n.max(0) as usize]),
+            is_own_window(hwnd)
+        )
+    }
+
     pub fn is_foreground(hwnd: isize) -> bool {
-        hwnd != 0 && unsafe { GetForegroundWindow() }.0 as isize == hwnd
+        hwnd != 0 && root_owner(unsafe { GetForegroundWindow() }.0 as isize) == hwnd
+    }
+
+    pub fn foreground() -> isize {
+        unsafe { GetForegroundWindow() }.0 as isize
     }
 
     pub fn show_inactive(hwnd: isize) {
@@ -932,6 +994,18 @@ mod native {
     use crate::types::Rect;
     pub fn is_foreground(_: isize) -> bool {
         false
+    }
+    pub fn root_owner(hwnd: isize) -> isize {
+        hwnd
+    }
+    pub fn is_own_window(_: isize) -> bool {
+        false
+    }
+    pub fn describe(hwnd: isize) -> String {
+        format!("hwnd={hwnd:#x}")
+    }
+    pub fn foreground() -> isize {
+        0
     }
     pub fn show_inactive(_: isize) {}
     pub fn hide(_: isize) {}
