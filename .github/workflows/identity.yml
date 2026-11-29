@@ -1,0 +1,46 @@
+# Reusable: fails if a commit of ours is not authored by vspsecond.
+# Commits that are already in the upstream branch (forks) are skipped.
+name: Identity (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      upstream-url:
+        description: Upstream repo of a fork; empty for exile-lens
+        type: string
+        default: ''
+      upstream-branch:
+        type: string
+        default: master
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Every commit of ours is vspsecond's
+        env:
+          UPSTREAM_URL: ${{ inputs.upstream-url }}
+          UPSTREAM_BRANCH: ${{ inputs.upstream-branch }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ours=362398084+vspsecond@users.noreply.github.com
+          range=$HEAD_SHA
+          if [ -n "$UPSTREAM_URL" ]; then
+            git fetch --quiet --no-tags "$UPSTREAM_URL" "$UPSTREAM_BRANCH:refs/remotes/upstream/base"
+            range="refs/remotes/upstream/base..$HEAD_SHA"
+          fi
+          # Committer may also be GitHub itself (merges and edits in the web UI).
+          bad=$(git log --format='%h %ae %ce %s' "$range" |
+            awk -v ours="$ours" '$2 != ours || ($3 != ours && $3 != "noreply@github.com")')
+          if [ -n "$bad" ]; then
+            echo "::error::Commits not made by vspsecond ($ours):"
+            echo "$bad"
+            exit 1
+          fi
+          echo "All $(git rev-list --count "$range") commits are vspsecond's."

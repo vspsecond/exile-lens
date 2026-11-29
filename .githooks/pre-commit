@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuses commits that would not be authored and committed by vspsecond.
+# Installed by exile-lens/scripts/setup-workspace.sh (core.hooksPath=.githooks).
+ours="362398084+vspsecond@users.noreply.github.com"
+for ident in "$(git var GIT_AUTHOR_IDENT)" "$(git var GIT_COMMITTER_IDENT)"; do
+  case "$ident" in
+    *"<$ours>"*) ;;
+    *) echo "Commit refused: identity is \"$ident\"; this repo uses only vspsecond <$ours>." >&2; exit 1 ;;
+  esac
+done

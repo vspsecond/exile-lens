@@ -1,0 +1,48 @@
+# Weekly Rust dependency update, committed as vspsecond only when it passes.
+# (Used instead of Dependabot, whose commits would not be vspsecond's.)
+name: Update Rust dependencies
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.BOT_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - id: update
+        run: |
+          cargo update 2>&1 | tee "$RUNNER_TEMP/update.log"
+          if git diff --quiet Cargo.lock; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.update.outputs.changed == 'true'
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - if: steps.update.outputs.changed == 'true'
+        run: cargo test --locked
+      - if: steps.update.outputs.changed == 'true'
+        run: |
+          git config user.name vspsecond
+          git config user.email 362398084+vspsecond@users.noreply.github.com
+          {
+            echo "Update Rust dependencies"
+            echo
+            grep -E '^\s*Updating ' "$RUNNER_TEMP/update.log" | sed 's/^\s*//' | head -40
+          } > "$RUNNER_TEMP/msg.txt"
+          git commit -F "$RUNNER_TEMP/msg.txt" Cargo.lock
+          git push origin HEAD:main

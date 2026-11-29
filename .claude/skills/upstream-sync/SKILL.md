@@ -1,0 +1,46 @@
+---
+name: upstream-sync
+description: Merge upstream (SnosMe/awakened-poe-trade or kvan7/Exiled-Exchange-2) master into a fork's lite branch, resolve conflicts while keeping the lite trim, Dark glass design and Exile Lens patches, check, push and bump exile-lens. Use when an "upstream-sync" PR or failed Upstream sync run appears, or when asked to update a fork from upstream or pick up a new league.
+---
+
+# Upstream sync (forks)
+
+Forks: `awakened-poe-trade` (upstream `SnosMe/awakened-poe-trade`) and
+`exiled-exchange-2` (upstream `kvan7/Exiled-Exchange-2`), both in the
+workspace folder next to `exile-lens`. Rules: `exile-lens/docs/CONVENTIONS.md`.
+
+The daily `Upstream sync` workflow already merges clean updates. You are here
+because it opened a PR labelled `upstream-sync` (conflicts or failing check),
+or the user wants it now.
+
+## Steps
+
+1. In the fork clone: `git status` must be clean, branch `lite`.
+   `git fetch upstream && git pull --ff-only origin lite`.
+2. See what is coming: `git log --oneline lite..upstream/master` and
+   `git diff --stat lite...upstream/master`.
+3. `git merge --no-ff upstream/master -m "Merge upstream master (N commits)"`.
+4. Resolve each conflict by intent:
+   - **Deleted on lite** (trimmed features: stash, maps, item-check extras,
+     Electron-only main features we do not use): keep them deleted
+     (`git rm`) unless the price check, settings or chat hotkeys now import
+     them; then restore only what is needed.
+   - **Styling** (`.vue` templates and classes, `tailwind.config.js`,
+     `src/assets/theme.css`): keep our Dark glass classes (`el-*` tokens,
+     see `exile-lens/docs/DESIGN.md`) and take upstream's logic and new
+     fields.
+   - **Exile Lens patches** (`Host.isExileLens`, `IPC.ts`, `ipc/types.ts`
+     `IpcOpenBrowser`, `OverlayWindow.vue` keydown, `PriceCheckWindow.vue`
+     open-browser, `CheckedItem.vue` immediate search): keep ours, adapt to
+     upstream's new code.
+   - **Data and parsers** (`renderer/public/data/**`, parser, stat matching,
+     `client_strings.js`): take upstream's, they carry the new league.
+   - Keep each file's existing line endings (`core.autocrlf=false`).
+5. `bash scripts/check.sh` must pass. Fix what upstream changes broke.
+6. `git -c core.autocrlf=false commit` (finishes the merge), then
+   `git push origin lite`. An open `upstream-sync` PR closes as merged by
+   itself once its commits are in `lite`.
+7. CI bumps exile-lens automatically; to do it locally, use the
+   `bump-frontends` skill.
+
+Never push `master`, never push to `upstream`, commit only as vspsecond.

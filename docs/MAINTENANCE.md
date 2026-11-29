@@ -1,0 +1,54 @@
+# Maintenance: GitHub setup and the bot token
+
+How the three private repos are wired on GitHub. Rules and the automation
+table: `CONVENTIONS.md`.
+
+## Repo settings (all three)
+
+- Visibility: private. `awakened-poe-trade` was a public GitHub fork, which
+  cannot be made private, so it was re-created as a private repo with the
+  same name and history (`lite` only); upstream stays a plain `upstream`
+  remote.
+- Default branch: `main` (exile-lens), `lite` (forks).
+- Actions: enabled; "Allow GitHub Actions to create and approve pull
+  requests" on (the sync PRs).
+- exile-lens → Settings → Actions → General → Access: "Accessible from
+  repositories owned by the user" (the forks call its reusable workflows).
+- Forks: upstream's own workflows (`main.yml`, `pages.yml`, `test.yml`) are
+  disabled in the Actions tab; they stay in the tree so upstream merges do
+  not conflict.
+- Free plan: rulesets and branch protection do not apply to private repos,
+  so the rules are enforced by the pre-commit hook and the CI identity check.
+
+## BOT_TOKEN
+
+Workflows that push or open PRs use the repo secret `BOT_TOKEN`: pushes made
+with the built-in `GITHUB_TOKEN` do not start other workflows and may not
+change workflow files (upstream merges sometimes do).
+
+Create it as **vspsecond**: github.com → Settings → Developer settings →
+Fine-grained tokens → Generate new token.
+
+- Name `exile-lens-bot`, expiration 1 year (calendar the renewal).
+- Repository access: only `exile-lens`, `awakened-poe-trade`,
+  `exiled-exchange-2`.
+- Permissions: Contents RW, Pull requests RW, Issues RW (labels),
+  Workflows RW, Actions RW (start `bump-frontends`), Metadata R.
+
+Store it in all three repos without it passing through anything else
+(PowerShell, paste when asked):
+
+```
+foreach ($r in "exile-lens", "awakened-poe-trade", "exiled-exchange-2") { gh secret set BOT_TOKEN -R vspsecond/$r }
+```
+
+When it expires, the sync and bump jobs fail with 401: create a new token and
+run the same command.
+
+## Minutes
+
+Private repos on the Free plan get 2,000 Actions minutes a month; Windows
+counts double. Normal use: daily syncs and bumps (Linux, ~1 min each when
+nothing changed), CI per exile-lens push (~10 Windows min), weekly
+dependency update. Upstream's macOS packaging job never runs (it is
+disabled, and it only triggers on `master`).

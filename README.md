@@ -7,4 +7,4 @@ Detects which game is focused and shows that game's UI.
 - UIs: `frontends/poe1` (Awakened PoE Trade lite fork) and `frontends/poe2`
   (Exiled Exchange 2 lite fork), as git submodules.
 
-See `docs/ARCHITECTURE.md`. Not affiliated with or endorsed by Grinding Gear Games.
+See `docs/ARCHITECTURE.md`; repo rules and automation: `docs/CONVENTIONS.md`. Not affiliated with or endorsed by Grinding Gear Games.

@@ -1,0 +1,48 @@
+# Reusable CI for the forks' lite branch. Called by each fork's lite-ci.yml.
+name: Fork CI (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      upstream-url:
+        type: string
+        required: true
+      upstream-branch:
+        type: string
+        default: master
+    secrets:
+      BOT_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    uses: vspsecond/exile-lens/.github/workflows/identity.yml@main
+    with:
+      upstream-url: ${{ inputs.upstream-url }}
+      upstream-branch: ${{ inputs.upstream-branch }}
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: renderer/package-lock.json
+      - run: bash scripts/check.sh
+
+  # A new lite tip: let exile-lens pick it up right away.
+  bump-exile-lens:
+    needs: [identity, check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/lite'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::BOT_TOKEN not set; exile-lens bumps on its daily schedule"; exit 0; fi
+          gh workflow run bump-frontends.yml -R vspsecond/exile-lens

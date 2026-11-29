@@ -1,0 +1,118 @@
+# Reusable: merge upstream into a fork's lite branch. Called by each fork's
+# upstream-sync.yml. A clean merge that passes scripts/check.sh is pushed;
+# a conflict or a failing check opens (or updates) the PR upstream-sync -> lite.
+name: Fork upstream sync (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      upstream-url:
+        type: string
+        required: true
+      upstream-branch:
+        type: string
+        default: master
+      branch:
+        type: string
+        default: lite
+    secrets:
+      BOT_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+      UPSTREAM_URL: ${{ inputs.upstream-url }}
+      UPSTREAM_BRANCH: ${{ inputs.upstream-branch }}
+      BRANCH: ${{ inputs.branch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0
+          # Pushes with this token trigger CI, and may carry upstream's
+          # workflow changes (GITHUB_TOKEN may do neither).
+          token: ${{ secrets.BOT_TOKEN }}
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name vspsecond
+          git config user.email 362398084+vspsecond@users.noreply.github.com
+          git fetch --quiet --no-tags "$UPSTREAM_URL" "$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
+          up=refs/remotes/upstream/$UPSTREAM_BRANCH
+          n=$(git rev-list --count "HEAD..$up")
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" = 0 ]; then
+            echo "result=up-to-date" >> "$GITHUB_OUTPUT"
+            echo "Up to date with upstream."
+          elif git merge --no-ff --no-edit -m "Merge upstream $UPSTREAM_BRANCH ($n commits)" "$up"; then
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+            git merge --abort
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.merge.outputs.result == 'merged'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: renderer/package-lock.json
+
+      - name: Check the merge
+        id: check
+        if: steps.merge.outputs.result == 'merged'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          bash scripts/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
+
+      - name: Push the merge
+        if: steps.merge.outputs.result == 'merged' && steps.check.outcome == 'success'
+        run: git push origin "HEAD:$BRANCH"
+
+      - name: Open a PR for a manual merge
+        if: steps.merge.outputs.result == 'conflict' || (steps.merge.outputs.result == 'merged' && steps.check.outcome != 'success')
+        env:
+          RESULT: ${{ steps.merge.outputs.result }}
+          COUNT: ${{ steps.merge.outputs.count }}
+        run: |
+          git push --force origin "refs/remotes/upstream/$UPSTREAM_BRANCH:refs/heads/upstream-sync"
+          {
+            echo "Upstream \`$UPSTREAM_BRANCH\` has $COUNT new commits that could not be merged automatically."
+            echo
+            if [ "$RESULT" = conflict ]; then
+              echo "**Merge conflicts in:**"
+              sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt"
+            else
+              echo "**The merge is clean but \`scripts/check.sh\` failed.** Last lines:"
+              echo '```'
+              tail -n 60 "$RUNNER_TEMP/check.log"
+              echo '```'
+            fi
+            echo
+            echo "Resolve locally with the \`upstream-sync\` Claude skill (exile-lens), or merge here once fixed."
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/body.md"
+          if [ "$RESULT" = conflict ]; then reason=conflicts; else reason="check failed"; fi
+          gh label create upstream-sync --color 0E8A16 --description "Upstream merge needs a hand" 2>/dev/null || true
+          pr=$(gh pr list --head upstream-sync --base "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head upstream-sync --base "$BRANCH" --label upstream-sync \
+              --title "Upstream sync: $COUNT commits ($reason)" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          echo "::error::Upstream sync needs a manual merge ($reason)"
+          exit 1

@@ -1,0 +1,45 @@
+# Push a tag vX.Y.Z (matching the version in src-tauri) to build and publish
+# the installer and a portable zip as a GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.BOT_TOKEN }}
+          submodules: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Tag matches the app version
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version $version" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Build
+        shell: pwsh
+        run: ./scripts/build.ps1 -OutDir "$env:RUNNER_TEMP/out"
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = "$env:RUNNER_TEMP/out"
+          $zip = "$out/Exile Lens_${env:VERSION}_x64-portable.zip"
+          Compress-Archive -Path "$out/portable/*" -DestinationPath $zip
+          $installer = Get-ChildItem "$out/*.exe" | Select-Object -First 1
+          gh release create "${{ github.ref_name }}" $installer.FullName $zip --title "Exile Lens ${env:VERSION}" --generate-notes

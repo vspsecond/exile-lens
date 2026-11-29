@@ -1,0 +1,35 @@
+# Moves frontends/poe1 and frontends/poe2 to the forks' lite tips.
+# Started by the forks' CI after every push to lite, and daily as a fallback.
+name: Bump frontends
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-frontends
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Reads the private forks, and its push triggers CI here.
+          token: ${{ secrets.BOT_TOKEN }}
+          submodules: true
+      - name: Bump and push
+        run: |
+          git config user.name vspsecond
+          git config user.email 362398084+vspsecond@users.noreply.github.com
+          git submodule update --remote frontends/poe1 frontends/poe2
+          if git diff --quiet; then echo "Frontends are up to date."; exit 0; fi
+          p1=$(git -C frontends/poe1 rev-parse --short=7 HEAD)
+          p2=$(git -C frontends/poe2 rev-parse --short=7 HEAD)
+          git commit -am "Bump frontends (poe1 $p1, poe2 $p2)"
+          git push origin HEAD:main
