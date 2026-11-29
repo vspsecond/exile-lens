@@ -12,7 +12,8 @@ use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const MSG_NOT_FOUND: &str = "error [GameConfig] Failed to find game configuration file in the default location.";
+const MSG_NOT_FOUND: &str =
+    "error [GameConfig] Failed to find game configuration file in the default location.";
 const MSG_READ_FAILED: &str = "error [GameConfig] Failed to read game configuration file.";
 
 pub struct GameConfig {
@@ -73,7 +74,8 @@ impl GameConfig {
 
     /// `showModsKey`: the parsed key, or "Alt".
     pub fn show_mods_key(&self) -> String {
-        self.show_mods_key_nullable().unwrap_or_else(|| "Alt".to_string())
+        self.show_mods_key_nullable()
+            .unwrap_or_else(|| "Alt".to_string())
     }
 
     /// `showModsKeyNullable`.
@@ -175,7 +177,11 @@ pub fn parse_config_hotkey(cfg_key: Option<&str>) -> Result<Option<String>, Stri
         Some("1") => Some("Shift"),
         Some("2") => Some("Ctrl"),
         Some("3") => Some("Alt"),
-        Some(_) => return Err(format!("error [GameConfig] Failed to read modifier key: {cfg_key}.")),
+        Some(_) => {
+            return Err(format!(
+                "error [GameConfig] Failed to read modifier key: {cfg_key}."
+            ))
+        }
     };
 
     Ok(Some(hotkey_to_string(
@@ -241,15 +247,36 @@ mod tests {
 
     #[test]
     fn parses_plain_and_mods() {
-        assert_eq!(parse_show_mods_key(&cfg("18")), (Some("Alt".into()), vec![]));
-        assert_eq!(parse_show_mods_key(&cfg("17")), (Some("Ctrl".into()), vec![]));
+        assert_eq!(
+            parse_show_mods_key(&cfg("18")),
+            (Some("Alt".into()), vec![])
+        );
+        assert_eq!(
+            parse_show_mods_key(&cfg("17")),
+            (Some("Ctrl".into()), vec![])
+        );
         assert_eq!(parse_show_mods_key(&cfg("90")), (Some("Z".into()), vec![]));
-        assert_eq!(parse_show_mods_key(&cfg("90 1")), (Some("Shift + Z".into()), vec![]));
-        assert_eq!(parse_show_mods_key(&cfg("90 2")), (Some("Ctrl + Z".into()), vec![]));
-        assert_eq!(parse_show_mods_key(&cfg("90 3")), (Some("Alt + Z".into()), vec![]));
-        assert_eq!(parse_show_mods_key(&cfg("112 2")), (Some("Ctrl + F1".into()), vec![]));
+        assert_eq!(
+            parse_show_mods_key(&cfg("90 1")),
+            (Some("Shift + Z".into()), vec![])
+        );
+        assert_eq!(
+            parse_show_mods_key(&cfg("90 2")),
+            (Some("Ctrl + Z".into()), vec![])
+        );
+        assert_eq!(
+            parse_show_mods_key(&cfg("90 3")),
+            (Some("Alt + Z".into()), vec![])
+        );
+        assert_eq!(
+            parse_show_mods_key(&cfg("112 2")),
+            (Some("Ctrl + F1".into()), vec![])
+        );
         // modifier code + modifier flag
-        assert_eq!(parse_show_mods_key(&cfg("18 2")), (Some("Ctrl + Alt".into()), vec![]));
+        assert_eq!(
+            parse_show_mods_key(&cfg("18 2")),
+            (Some("Ctrl + Alt".into()), vec![])
+        );
         // trailing space: empty modifier is ignored like in JS
         assert_eq!(parse_show_mods_key(&cfg("90 ")), (Some("Z".into()), vec![]));
     }
@@ -259,26 +286,41 @@ mod tests {
         let with_bom = format!("\u{feff}{}", cfg("90 3"));
         assert_eq!(parse_show_mods_key(&with_bom).0.as_deref(), Some("Alt + Z"));
         let with_ws = format!("\r\n  \u{feff}{}", cfg("90 1"));
-        assert_eq!(parse_show_mods_key(&with_ws).0.as_deref(), Some("Shift + Z"));
+        assert_eq!(
+            parse_show_mods_key(&with_ws).0.as_deref(),
+            Some("Shift + Z")
+        );
     }
 
     #[test]
     fn invalid_values_log() {
         assert_eq!(
             parse_show_mods_key(&cfg("999")),
-            (None, vec!["error [GameConfig] Failed to read key: 999.".to_string()])
+            (
+                None,
+                vec!["error [GameConfig] Failed to read key: 999.".to_string()]
+            )
         );
         assert_eq!(
             parse_show_mods_key(&cfg("018")),
-            (None, vec!["error [GameConfig] Failed to read key: 018.".to_string()])
+            (
+                None,
+                vec!["error [GameConfig] Failed to read key: 018.".to_string()]
+            )
         );
         assert_eq!(
             parse_show_mods_key(&cfg("abc 1")),
-            (None, vec!["error [GameConfig] Failed to read key: abc 1.".to_string()])
+            (
+                None,
+                vec!["error [GameConfig] Failed to read key: abc 1.".to_string()]
+            )
         );
         assert_eq!(
             parse_show_mods_key(&cfg("90 4")),
-            (None, vec!["error [GameConfig] Failed to read modifier key: 90 4.".to_string()])
+            (
+                None,
+                vec!["error [GameConfig] Failed to read modifier key: 90 4.".to_string()]
+            )
         );
         // Pause (19) is commented out of KeyToCode
         assert_eq!(parse_show_mods_key(&cfg("19")).0, None);
@@ -287,12 +329,21 @@ mod tests {
     #[test]
     fn missing_values() {
         assert_eq!(parse_show_mods_key(""), (None, vec![]));
-        assert_eq!(parse_show_mods_key("[ACTION_KEYS]\nfoo=1\n"), (None, vec![]));
+        assert_eq!(
+            parse_show_mods_key("[ACTION_KEYS]\nfoo=1\n"),
+            (None, vec![])
+        );
         assert_eq!(parse_show_mods_key(&cfg("")), (None, vec![]));
         // other section
-        assert_eq!(parse_show_mods_key("[OTHER]\nshow_advanced_item_descriptions=18\n"), (None, vec![]));
+        assert_eq!(
+            parse_show_mods_key("[OTHER]\nshow_advanced_item_descriptions=18\n"),
+            (None, vec![])
+        );
         // section names are case sensitive (npm ini too)
-        assert_eq!(parse_show_mods_key("[action_keys]\nshow_advanced_item_descriptions=18\n"), (None, vec![]));
+        assert_eq!(
+            parse_show_mods_key("[action_keys]\nshow_advanced_item_descriptions=18\n"),
+            (None, vec![])
+        );
     }
 
     #[test]
@@ -306,7 +357,10 @@ mod tests {
 
     #[test]
     fn fallback_scan_on_unparsable_ini() {
-        assert_eq!(scan_ini_value("[A]\nx=1\n[B]\nx=2\n[A]\nx=3\n", "A", "x").as_deref(), Some("3"));
+        assert_eq!(
+            scan_ini_value("[A]\nx=1\n[B]\nx=2\n[A]\nx=3\n", "A", "x").as_deref(),
+            Some("3")
+        );
         assert_eq!(scan_ini_value("[A]\n;x=1\n", "A", "x"), None);
     }
 
@@ -348,8 +402,14 @@ mod tests {
         // value kept on failure, like the TS code
         assert_eq!(gc.show_mods_key(), "Ctrl + Z");
 
-        assert_eq!(guess_file_location(&[file.clone(), dir.join("x.ini")]).await, Some(file.clone()));
-        assert_eq!(guess_file_location(&[file.clone(), file.clone()]).await, None);
+        assert_eq!(
+            guess_file_location(&[file.clone(), dir.join("x.ini")]).await,
+            Some(file.clone())
+        );
+        assert_eq!(
+            guess_file_location(&[file.clone(), file.clone()]).await,
+            None
+        );
         assert_eq!(guess_file_location(&[]).await, None);
         let _ = std::fs::remove_dir_all(&dir);
     }

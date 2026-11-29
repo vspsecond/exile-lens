@@ -161,7 +161,11 @@ pub fn forward_response_header(name: &str) -> bool {
     !(is_hop_by_hop(name)
         || matches!(
             name,
-            "set-cookie" | "set-cookie2" | "content-length" | "alt-svc" | "strict-transport-security"
+            "set-cookie"
+                | "set-cookie2"
+                | "content-length"
+                | "alt-svc"
+                | "strict-transport-security"
         ))
 }
 
@@ -190,7 +194,11 @@ impl Proxy {
             .connect_timeout(Duration::from_secs(20))
             .read_timeout(Duration::from_secs(60))
             .build()?;
-        Ok(Self { game, client, logger })
+        Ok(Self {
+            game,
+            client,
+            logger,
+        })
     }
 
     pub fn game(&self) -> Game {
@@ -245,15 +253,17 @@ impl Proxy {
             let flag = too_large.clone();
             let mut seen: u64 = 0;
             type BoxError = Box<dyn std::error::Error + Send + Sync>;
-            let stream = body.into_data_stream().map(move |chunk| -> Result<axum::body::Bytes, BoxError> {
-                let chunk = chunk.map_err(|e| -> BoxError { Box::new(e) })?;
-                seen += chunk.len() as u64;
-                if seen > MAX_REQUEST_BODY {
-                    flag.store(true, Ordering::Relaxed);
-                    return Err(BoxError::from("request body too large"));
-                }
-                Ok(chunk)
-            });
+            let stream =
+                body.into_data_stream()
+                    .map(move |chunk| -> Result<axum::body::Bytes, BoxError> {
+                        let chunk = chunk.map_err(|e| -> BoxError { Box::new(e) })?;
+                        seen += chunk.len() as u64;
+                        if seen > MAX_REQUEST_BODY {
+                            flag.store(true, Ordering::Relaxed);
+                            return Err(BoxError::from("request body too large"));
+                        }
+                        Ok(chunk)
+                    });
             upstream = upstream.body(reqwest::Body::wrap_stream(stream));
         }
         upstream = upstream.headers(headers);
@@ -263,7 +273,9 @@ impl Proxy {
         let res = upstream.send().await;
         log::info!(
             "[proxy] <- {host}{path_for_log}: {} after {} ms",
-            res.as_ref().map(|r| r.status().as_u16().to_string()).unwrap_or_else(|e| e.to_string()),
+            res.as_ref()
+                .map(|r| r.status().as_u16().to_string())
+                .unwrap_or_else(|e| e.to_string()),
             started.elapsed().as_millis()
         );
         let res = match res {
@@ -272,8 +284,10 @@ impl Proxy {
                 if too_large.load(Ordering::Relaxed) {
                     return StatusCode::PAYLOAD_TOO_LARGE.into_response();
                 }
-                self.logger
-                    .write(&format!("error [cors-proxy] {} ({host})", error_chain(&err)));
+                self.logger.write(&format!(
+                    "error [cors-proxy] {} ({host})",
+                    error_chain(&err)
+                ));
                 let status = if err.is_timeout() {
                     StatusCode::GATEWAY_TIMEOUT
                 } else {
@@ -293,11 +307,16 @@ impl Proxy {
         let body = match read_body_limited(res, MAX_RESPONSE_BODY).await {
             Ok(body) => body,
             Err(err) => {
-                self.logger.write(&format!("error [cors-proxy] {err} ({host})"));
+                self.logger
+                    .write(&format!("error [cors-proxy] {err} ({host})"));
                 return StatusCode::BAD_GATEWAY.into_response();
             }
         };
-        log::info!("[proxy] body {host}{path_for_log}: {} bytes after {} ms", body.len(), started.elapsed().as_millis());
+        log::info!(
+            "[proxy] body {host}{path_for_log}: {} bytes after {} ms",
+            body.len(),
+            started.elapsed().as_millis()
+        );
         response
             .body(Body::from(body))
             .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
@@ -307,7 +326,10 @@ impl Proxy {
 /// Largest upstream answer passed on (poe.ninja's dense overview is ~5 MB).
 pub const MAX_RESPONSE_BODY: usize = 64 * 1024 * 1024;
 
-async fn read_body_limited(res: reqwest::Response, limit: usize) -> Result<axum::body::Bytes, String> {
+async fn read_body_limited(
+    res: reqwest::Response,
+    limit: usize,
+) -> Result<axum::body::Bytes, String> {
     if res.content_length().is_some_and(|n| n as usize > limit) {
         return Err("response too large".into());
     }
@@ -348,14 +370,23 @@ mod tests {
 
     #[test]
     fn target_urls() {
-        let ok = target_url(Game::Poe1, "/proxy/www.pathofexile.com/api/trade/search/Standard?a=1").unwrap();
-        assert_eq!(ok.as_str(), "https://www.pathofexile.com/api/trade/search/Standard?a=1");
+        let ok = target_url(
+            Game::Poe1,
+            "/proxy/www.pathofexile.com/api/trade/search/Standard?a=1",
+        )
+        .unwrap();
+        assert_eq!(
+            ok.as_str(),
+            "https://www.pathofexile.com/api/trade/search/Standard?a=1"
+        );
         let ok = target_url(Game::Poe1, "/proxy/poe.ninja").unwrap();
         assert_eq!(ok.as_str(), "https://poe.ninja/");
         let ok = target_url(Game::Poe1, "/proxy/poe.ninja?x=1").unwrap();
         assert_eq!(ok.as_str(), "https://poe.ninja/?x=1");
         assert_eq!(
-            target_url(Game::Poe2, "/proxy/api.exiledexchange2.dev/x").unwrap().host_str(),
+            target_url(Game::Poe2, "/proxy/api.exiledexchange2.dev/x")
+                .unwrap()
+                .host_str(),
             Some("api.exiledexchange2.dev")
         );
     }
@@ -376,9 +407,16 @@ mod tests {
             "/proxy//x",
         ];
         for t in forbidden {
-            assert_eq!(target_url(Game::Poe1, t).unwrap_err(), StatusCode::FORBIDDEN, "{t}");
+            assert_eq!(
+                target_url(Game::Poe1, t).unwrap_err(),
+                StatusCode::FORBIDDEN,
+                "{t}"
+            );
         }
-        assert_eq!(target_url(Game::Poe1, "/config").unwrap_err(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            target_url(Game::Poe1, "/config").unwrap_err(),
+            StatusCode::NOT_FOUND
+        );
         // path tricks stay on the allowed host
         let u = target_url(Game::Poe1, "/proxy/poe.ninja/@evil.com/../x").unwrap();
         assert_eq!(u.host_str(), Some("poe.ninja"));
@@ -399,7 +437,10 @@ mod tests {
             "https://u:p@www.pathofexile.com/",
             "file:///C:/Windows/win.ini",
         ] {
-            assert!(!redirect_allowed(Game::Poe1, &Url::parse(bad).unwrap()), "{bad}");
+            assert!(
+                !redirect_allowed(Game::Poe1, &Url::parse(bad).unwrap()),
+                "{bad}"
+            );
         }
     }
 
@@ -420,10 +461,20 @@ mod tests {
         ] {
             assert!(!forward_request_header(h), "{h}");
         }
-        for h in ["content-type", "accept", "accept-language", "x-requested-with"] {
+        for h in [
+            "content-type",
+            "accept",
+            "accept-language",
+            "x-requested-with",
+        ] {
             assert!(forward_request_header(h), "{h}");
         }
-        for h in ["set-cookie", "transfer-encoding", "content-length", "connection"] {
+        for h in [
+            "set-cookie",
+            "transfer-encoding",
+            "content-length",
+            "connection",
+        ] {
             assert!(!forward_response_header(h), "{h}");
         }
         for h in [

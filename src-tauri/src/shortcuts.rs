@@ -263,8 +263,10 @@ impl Inner {
 
     async fn run_action(self: Arc<Self>, entry: ShortcutAction) {
         if self.settings.lock().log_keys {
-            self.logger
-                .write(&format!("debug [Shortcuts] Action type: {}", action_type(&entry.action)));
+            self.logger.write(&format!(
+                "debug [Shortcuts] Action type: {}",
+                action_type(&entry.action)
+            ));
         }
 
         for key in keys_to_release(&entry.shortcut, entry.keep_mod_keys.unwrap_or(false)) {
@@ -284,10 +286,16 @@ impl Inner {
             Action::TriggerEvent { target } => {
                 self.server.send_event(
                     Target::Broadcast,
-                    IpcEvent::new("MAIN->CLIENT::widget-action", serde_json::json!({ "target": target })),
+                    IpcEvent::new(
+                        "MAIN->CLIENT::widget-action",
+                        serde_json::json!({ "target": target }),
+                    ),
                 );
             }
-            Action::CopyItem { focus_overlay, target } => {
+            Action::CopyItem {
+                focus_overlay,
+                target,
+            } => {
                 log::info!(
                     "[{}] hotkey {:?}: copy item for {target} (focus overlay: {focus_overlay})",
                     self.game.id(),
@@ -299,7 +307,12 @@ impl Inner {
         }
     }
 
-    async fn copy_item(self: &Arc<Self>, entry: &ShortcutAction, target: &str, focus_overlay: bool) {
+    async fn copy_item(
+        self: &Arc<Self>,
+        entry: &ShortcutAction,
+        target: &str,
+        focus_overlay: bool,
+    ) {
         let position = {
             let inner = self.clone();
             // cursor + monitor lookup (the latter waits for the main thread)
@@ -313,14 +326,26 @@ impl Inner {
         };
 
         let pressed_mod_keys: Vec<String> = if entry.keep_mod_keys.unwrap_or(false) {
-            entry.shortcut.split(" + ").filter(|k| is_mod_key(k)).map(str::to_string).collect()
+            entry
+                .shortcut
+                .split(" + ")
+                .filter(|k| is_mod_key(k))
+                .map(str::to_string)
+                .collect()
         } else {
             Vec::new()
         };
-        let copy_keys = copy_item_keys(self.game, &pressed_mod_keys, &self.game_config.show_mods_key());
+        let copy_keys = copy_item_keys(
+            self.game,
+            &pressed_mod_keys,
+            &self.game_config.show_mods_key(),
+        );
 
         // keys are pressed once the clipboard is prepared
-        let result = self.clipboard.read_item_text(move || press_copy_keys(copy_keys)).await;
+        let result = self
+            .clipboard
+            .read_item_text(move || press_copy_keys(copy_keys))
+            .await;
         let Ok(clipboard) = result else {
             return;
         };
@@ -349,20 +374,36 @@ impl Inner {
 
     fn on_input(&self, event: InputEvent) {
         match event {
-            InputEvent::KeyDown { vk, ctrl, alt, shift } => {
+            InputEvent::KeyDown {
+                vk,
+                ctrl,
+                alt,
+                shift,
+            } => {
                 if self.settings.lock().log_keys {
-                    self.logger
-                        .write(&format!("debug [Shortcuts] Keydown {}", event_to_string(vk, ctrl, shift, alt)));
+                    self.logger.write(&format!(
+                        "debug [Shortcuts] Keydown {}",
+                        event_to_string(vk, ctrl, shift, alt)
+                    ));
                 }
             }
             InputEvent::KeyUp { vk, .. } => {
                 if self.settings.lock().log_keys {
                     let name = keys::vk_to_log_name(vk).unwrap_or("not_supported_key");
-                    self.logger.write(&format!("debug [Shortcuts] Keyup {name}"));
+                    self.logger
+                        .write(&format!("debug [Shortcuts] Keyup {name}"));
                 }
             }
-            InputEvent::Wheel { x, y, rotation, ctrl } => {
-                if !ctrl || !self.settings.lock().stash_scroll || !self.tracker.is_focused(self.game) {
+            InputEvent::Wheel {
+                x,
+                y,
+                rotation,
+                ctrl,
+            } => {
+                if !ctrl
+                    || !self.settings.lock().stash_scroll
+                    || !self.tracker.is_focused(self.game)
+                {
                     return;
                 }
                 let bounds = self.tracker.bounds(self.game);
@@ -414,7 +455,11 @@ fn tap(key: &str, ctrl: bool) {
 /// `pressKeysToCopyItemText`: hold the modifiers, tap C, release them
 /// (PoE 2: release after 10 ms, the game was dropping immediate releases).
 fn press_copy_keys(keys_: CopyKeys) {
-    let vks: Vec<Vk> = keys_.hold.iter().filter_map(|k| keys::key_to_vk(k)).collect();
+    let vks: Vec<Vk> = keys_
+        .hold
+        .iter()
+        .filter_map(|k| keys::key_to_vk(k))
+        .collect();
     for vk in &vks {
         input::key_toggle(*vk, true);
     }
@@ -491,7 +536,11 @@ pub fn action_type(action: &Action) -> &'static str {
 /// `updateActions` filtering. PoE 2 adds the `test-only` probe for the copy
 /// shortcut (`Ctrl + C` merged with the show-mods key) and reserves it;
 /// PoE 1 always copies with `Ctrl + C` (3.29), so it has neither.
-pub fn filter_actions(game: Game, mut actions: Vec<ShortcutAction>, show_mods_key: &str) -> FilteredActions {
+pub fn filter_actions(
+    game: Game,
+    mut actions: Vec<ShortcutAction>,
+    show_mods_key: &str,
+) -> FilteredActions {
     let mut log = Vec::new();
     let mut all: HashSet<String> = RESERVED_SHORTCUTS.iter().map(|s| s.to_string()).collect();
 
@@ -529,7 +578,8 @@ pub fn filter_actions(game: Game, mut actions: Vec<ShortcutAction>, show_mods_ke
             all.insert(action.shortcut.clone());
         }
     }
-    actions.retain(|a| !duplicates.contains(&a.shortcut) || matches!(a.action, Action::ToggleOverlay));
+    actions
+        .retain(|a| !duplicates.contains(&a.shortcut) || matches!(a.action, Action::ToggleOverlay));
 
     FilteredActions { actions, log }
 }
@@ -539,7 +589,10 @@ pub fn filter_actions(game: Game, mut actions: Vec<ShortcutAction>, show_mods_ke
 pub fn keys_to_release(shortcut: &str, keep_mod_keys: bool) -> Vec<String> {
     let keys = shortcut.split(" + ");
     if keep_mod_keys {
-        keys.filter(|k| !is_mod_key(k)).take(1).map(str::to_string).collect()
+        keys.filter(|k| !is_mod_key(k))
+            .take(1)
+            .map(str::to_string)
+            .collect()
     } else {
         let mut all: Vec<String> = keys.map(str::to_string).collect();
         all.reverse();
@@ -582,7 +635,10 @@ pub fn copy_item_keys(game: Game, pressed_mod_keys: &[String], show_mods_key: &s
 pub enum ChatStep {
     WriteClipboard(String),
     /// Tap `key`, with Ctrl held if `ctrl`.
-    Tap { key: &'static str, ctrl: bool },
+    Tap {
+        key: &'static str,
+        ctrl: bool,
+    },
 }
 
 const PLACEHOLDER_LAST: &str = "@last";
@@ -604,31 +660,70 @@ pub fn type_in_chat_steps(text: &str, send: bool) -> Vec<ChatStep> {
         let mut chars = rest.chars();
         chars.next();
         steps.push(WriteClipboard(chars.as_str().to_string()));
-        steps.push(Tap { key: "Enter", ctrl: true });
+        steps.push(Tap {
+            key: "Enter",
+            ctrl: true,
+        });
     } else if let Some(rest) = text.strip_suffix(PLACEHOLDER_LAST) {
         steps.push(WriteClipboard(rest.to_string()));
-        steps.push(Tap { key: "Enter", ctrl: true });
-        steps.push(Tap { key: "Home", ctrl: false });
+        steps.push(Tap {
+            key: "Enter",
+            ctrl: true,
+        });
+        steps.push(Tap {
+            key: "Home",
+            ctrl: false,
+        });
         // press twice to focus input when using controller
-        steps.push(Tap { key: "Home", ctrl: false });
-        steps.push(Tap { key: "Delete", ctrl: false });
+        steps.push(Tap {
+            key: "Home",
+            ctrl: false,
+        });
+        steps.push(Tap {
+            key: "Delete",
+            ctrl: false,
+        });
     } else {
         steps.push(WriteClipboard(text.to_string()));
-        steps.push(Tap { key: "Enter", ctrl: false });
+        steps.push(Tap {
+            key: "Enter",
+            ctrl: false,
+        });
         if !text.chars().next().is_some_and(|c| AUTO_CLEAR.contains(&c)) {
-            steps.push(Tap { key: "A", ctrl: true });
+            steps.push(Tap {
+                key: "A",
+                ctrl: true,
+            });
         }
     }
 
-    steps.push(Tap { key: "V", ctrl: true });
+    steps.push(Tap {
+        key: "V",
+        ctrl: true,
+    });
 
     if send {
-        steps.push(Tap { key: "Enter", ctrl: false });
+        steps.push(Tap {
+            key: "Enter",
+            ctrl: false,
+        });
         // restore the last chat
-        steps.push(Tap { key: "Enter", ctrl: false });
-        steps.push(Tap { key: "ArrowUp", ctrl: false });
-        steps.push(Tap { key: "ArrowUp", ctrl: false });
-        steps.push(Tap { key: "Escape", ctrl: false });
+        steps.push(Tap {
+            key: "Enter",
+            ctrl: false,
+        });
+        steps.push(Tap {
+            key: "ArrowUp",
+            ctrl: false,
+        });
+        steps.push(Tap {
+            key: "ArrowUp",
+            ctrl: false,
+        });
+        steps.push(Tap {
+            key: "Escape",
+            ctrl: false,
+        });
     }
     steps
 }
@@ -667,7 +762,10 @@ pub fn event_to_string(vk: Vk, ctrl: bool, shift: bool, alt: bool) -> String {
 /// it with `window.screenX` and sends it back in `track-area` (DIP).
 pub fn physical_to_dip(x: i32, y: i32, scale: f64) -> (i32, i32) {
     let scale = if scale > 0.0 { scale } else { 1.0 };
-    ((x as f64 / scale).round() as i32, (y as f64 / scale).round() as i32)
+    (
+        (x as f64 / scale).round() as i32,
+        (y as f64 / scale).round() as i32,
+    )
 }
 
 #[cfg(test)]
@@ -676,16 +774,26 @@ mod tests {
     use ChatStep::*;
 
     fn sa(shortcut: &str, action: Action) -> ShortcutAction {
-        ShortcutAction { shortcut: shortcut.into(), keep_mod_keys: None, action }
+        ShortcutAction {
+            shortcut: shortcut.into(),
+            keep_mod_keys: None,
+            action,
+        }
     }
     fn copy() -> Action {
-        Action::CopyItem { focus_overlay: true, target: "price-check".into() }
+        Action::CopyItem {
+            focus_overlay: true,
+            target: "price-check".into(),
+        }
     }
     fn trigger(t: &str) -> Action {
         Action::TriggerEvent { target: t.into() }
     }
     fn summary(f: &FilteredActions) -> Vec<(String, &'static str)> {
-        f.actions.iter().map(|a| (a.shortcut.clone(), action_type(&a.action))).collect()
+        f.actions
+            .iter()
+            .map(|a| (a.shortcut.clone(), action_type(&a.action)))
+            .collect()
     }
 
     #[test]
@@ -695,7 +803,13 @@ mod tests {
             sa("Ctrl + C", trigger("x")),
             sa("Enter", Action::ToggleOverlay),
             sa("Shift + Space", Action::ToggleOverlay),
-            sa("F5", Action::PasteInChat { text: "/hideout".into(), send: true }),
+            sa(
+                "F5",
+                Action::PasteInChat {
+                    text: "/hideout".into(),
+                    send: true,
+                },
+            ),
             sa("F5", trigger("y")),
             sa("Alt + W", trigger("a")),
             sa("Alt + W", Action::ToggleOverlay),
@@ -727,14 +841,21 @@ mod tests {
         // PoE 1: Alt is not reserved even though the game's show-mods key is Alt.
         let f = filter_actions(Game::Poe1, vec![sa("Ctrl + Alt + C", trigger("x"))], "Alt");
         assert!(f.log.is_empty());
-        assert_eq!(summary(&f), vec![("Ctrl + Alt + C".into(), "trigger-event")]);
+        assert_eq!(
+            summary(&f),
+            vec![("Ctrl + Alt + C".into(), "trigger-event")]
+        );
     }
 
     #[test]
     fn poe2_copy_probe() {
         // the probe shortcut is reserved (and, as in the TS code, the probe
         // itself is filtered out silently)
-        let f = filter_actions(Game::Poe2, vec![sa("Ctrl + Alt + C", trigger("x")), sa("D", copy())], "Alt");
+        let f = filter_actions(
+            Game::Poe2,
+            vec![sa("Ctrl + Alt + C", trigger("x")), sa("D", copy())],
+            "Alt",
+        );
         assert_eq!(
             f.log,
             vec!["error [Shortcuts] Hotkey \"Ctrl + Alt + C\" reserved by the game will not be registered."]
@@ -753,7 +874,10 @@ mod tests {
 
     #[test]
     fn release_rules() {
-        assert_eq!(keys_to_release("Ctrl + Shift + D", false), vec!["D", "Shift", "Ctrl"]);
+        assert_eq!(
+            keys_to_release("Ctrl + Shift + D", false),
+            vec!["D", "Shift", "Ctrl"]
+        );
         assert_eq!(keys_to_release("Ctrl + Shift + D", true), vec!["D"]);
         assert_eq!(keys_to_release("F5", true), vec!["F5"]);
         assert!(keys_to_release("Alt", true).is_empty());
@@ -764,27 +888,48 @@ mod tests {
         // PoE 1 ignores the show-mods key (always Ctrl + C)
         assert_eq!(
             copy_item_keys(Game::Poe1, &[], "Alt"),
-            CopyKeys { hold: vec!["Ctrl".into()], release_delay_ms: 0 }
+            CopyKeys {
+                hold: vec!["Ctrl".into()],
+                release_delay_ms: 0
+            }
         );
         assert_eq!(
             copy_item_keys(Game::Poe1, &["Ctrl".into()], "Alt"),
-            CopyKeys { hold: vec![], release_delay_ms: 0 }
+            CopyKeys {
+                hold: vec![],
+                release_delay_ms: 0
+            }
         );
         assert_eq!(
             copy_item_keys(Game::Poe2, &[], "Alt"),
-            CopyKeys { hold: vec!["Ctrl".into(), "Alt".into()], release_delay_ms: 10 }
+            CopyKeys {
+                hold: vec!["Ctrl".into(), "Alt".into()],
+                release_delay_ms: 10
+            }
         );
         assert_eq!(
             copy_item_keys(Game::Poe2, &["Alt".into()], "Alt"),
-            CopyKeys { hold: vec!["Ctrl".into()], release_delay_ms: 10 }
+            CopyKeys {
+                hold: vec!["Ctrl".into()],
+                release_delay_ms: 10
+            }
         );
         assert_eq!(
             copy_item_keys(Game::Poe2, &[], "Shift + Alt"),
-            CopyKeys { hold: vec!["Ctrl".into(), "Shift".into(), "Alt".into()], release_delay_ms: 10 }
+            CopyKeys {
+                hold: vec!["Ctrl".into(), "Shift".into(), "Alt".into()],
+                release_delay_ms: 10
+            }
         );
-        assert_eq!(copy_item_keys(Game::Poe2, &[], "Ctrl").hold, vec!["Ctrl".to_string()]);
+        assert_eq!(
+            copy_item_keys(Game::Poe2, &[], "Ctrl").hold,
+            vec!["Ctrl".to_string()]
+        );
         // a non-modifier show-mods key is held too
-        assert_eq!(copy_item_keys(Game::Poe2, &[], "Z").hold, vec!["Ctrl".to_string(), "Z".to_string()]);
+        assert_eq!(
+            copy_item_keys(Game::Poe2, &[], "Z").hold,
+            vec!["Ctrl".to_string(), "Z".to_string()]
+        );
     }
 
     #[test]
@@ -793,23 +938,56 @@ mod tests {
             type_in_chat_steps("thanks", false),
             vec![
                 WriteClipboard("thanks".into()),
-                Tap { key: "Enter", ctrl: false },
-                Tap { key: "A", ctrl: true },
-                Tap { key: "V", ctrl: true },
+                Tap {
+                    key: "Enter",
+                    ctrl: false
+                },
+                Tap {
+                    key: "A",
+                    ctrl: true
+                },
+                Tap {
+                    key: "V",
+                    ctrl: true
+                },
             ]
         );
         assert_eq!(
             type_in_chat_steps("thanks", true),
             vec![
                 WriteClipboard("thanks".into()),
-                Tap { key: "Enter", ctrl: false },
-                Tap { key: "A", ctrl: true },
-                Tap { key: "V", ctrl: true },
-                Tap { key: "Enter", ctrl: false },
-                Tap { key: "Enter", ctrl: false },
-                Tap { key: "ArrowUp", ctrl: false },
-                Tap { key: "ArrowUp", ctrl: false },
-                Tap { key: "Escape", ctrl: false },
+                Tap {
+                    key: "Enter",
+                    ctrl: false
+                },
+                Tap {
+                    key: "A",
+                    ctrl: true
+                },
+                Tap {
+                    key: "V",
+                    ctrl: true
+                },
+                Tap {
+                    key: "Enter",
+                    ctrl: false
+                },
+                Tap {
+                    key: "Enter",
+                    ctrl: false
+                },
+                Tap {
+                    key: "ArrowUp",
+                    ctrl: false
+                },
+                Tap {
+                    key: "ArrowUp",
+                    ctrl: false
+                },
+                Tap {
+                    key: "Escape",
+                    ctrl: false
+                },
             ]
         );
     }
@@ -821,31 +999,81 @@ mod tests {
             for send in [false, true] {
                 let steps = type_in_chat_steps(&text, send);
                 assert_eq!(steps[0], WriteClipboard(text.clone()));
-                assert_eq!(steps[1], Tap { key: "Enter", ctrl: false });
-                assert_eq!(steps[2], Tap { key: "V", ctrl: true }, "{text}");
-                assert!(!steps.contains(&Tap { key: "A", ctrl: true }));
+                assert_eq!(
+                    steps[1],
+                    Tap {
+                        key: "Enter",
+                        ctrl: false
+                    }
+                );
+                assert_eq!(
+                    steps[2],
+                    Tap {
+                        key: "V",
+                        ctrl: true
+                    },
+                    "{text}"
+                );
+                assert!(!steps.contains(&Tap {
+                    key: "A",
+                    ctrl: true
+                }));
                 assert_eq!(steps.len(), if send { 8 } else { 3 });
             }
         }
         // "!" is not auto-clear
-        assert!(type_in_chat_steps("!x", false).contains(&Tap { key: "A", ctrl: true }));
+        assert!(type_in_chat_steps("!x", false).contains(&Tap {
+            key: "A",
+            ctrl: true
+        }));
         // empty text: select-all (text[0] is undefined in JS)
-        assert!(type_in_chat_steps("", false).contains(&Tap { key: "A", ctrl: true }));
+        assert!(type_in_chat_steps("", false).contains(&Tap {
+            key: "A",
+            ctrl: true
+        }));
     }
 
     #[test]
     fn chat_last_prefix() {
         assert_eq!(
             type_in_chat_steps("@last ty", false),
-            vec![WriteClipboard("ty".into()), Tap { key: "Enter", ctrl: true }, Tap { key: "V", ctrl: true }]
+            vec![
+                WriteClipboard("ty".into()),
+                Tap {
+                    key: "Enter",
+                    ctrl: true
+                },
+                Tap {
+                    key: "V",
+                    ctrl: true
+                }
+            ]
         );
         let sent = type_in_chat_steps("@last ty", true);
         assert_eq!(sent.len(), 8);
-        assert_eq!(sent[3], Tap { key: "Enter", ctrl: false });
-        assert_eq!(sent[7], Tap { key: "Escape", ctrl: false });
-        assert_eq!(type_in_chat_steps("@last", false)[0], WriteClipboard("".into()));
+        assert_eq!(
+            sent[3],
+            Tap {
+                key: "Enter",
+                ctrl: false
+            }
+        );
+        assert_eq!(
+            sent[7],
+            Tap {
+                key: "Escape",
+                ctrl: false
+            }
+        );
+        assert_eq!(
+            type_in_chat_steps("@last", false)[0],
+            WriteClipboard("".into())
+        );
         // prefix wins over suffix
-        assert_eq!(type_in_chat_steps("@last hi @last", false)[0], WriteClipboard("hi @last".into()));
+        assert_eq!(
+            type_in_chat_steps("@last hi @last", false)[0],
+            WriteClipboard("hi @last".into())
+        );
     }
 
     #[test]
@@ -854,11 +1082,26 @@ mod tests {
             type_in_chat_steps("/invite @last", false),
             vec![
                 WriteClipboard("/invite ".into()),
-                Tap { key: "Enter", ctrl: true },
-                Tap { key: "Home", ctrl: false },
-                Tap { key: "Home", ctrl: false },
-                Tap { key: "Delete", ctrl: false },
-                Tap { key: "V", ctrl: true },
+                Tap {
+                    key: "Enter",
+                    ctrl: true
+                },
+                Tap {
+                    key: "Home",
+                    ctrl: false
+                },
+                Tap {
+                    key: "Home",
+                    ctrl: false
+                },
+                Tap {
+                    key: "Delete",
+                    ctrl: false
+                },
+                Tap {
+                    key: "V",
+                    ctrl: true
+                },
             ]
         );
         let sent = type_in_chat_steps("/invite @last", true);
@@ -879,7 +1122,12 @@ mod tests {
 
     #[test]
     fn stash_area() {
-        let b = Some(Rect { x: 0, y: 0, width: 2560, height: 1600 });
+        let b = Some(Rect {
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 1600,
+        });
         let sidebar = 986; // 1600 * 370 / 600
         assert!(is_stash_area(500, 800, b, sidebar));
         assert!(!is_stash_area(1000, 800, b, sidebar));
@@ -887,7 +1135,12 @@ mod tests {
         assert!(is_stash_area(500, 155, b, sidebar));
         assert!(!is_stash_area(500, 1192, b, sidebar));
         assert!(!is_stash_area(500, 800, None, sidebar));
-        let off = Some(Rect { x: 100, y: 100, width: 800, height: 600 });
+        let off = Some(Rect {
+            x: 100,
+            y: 100,
+            width: 800,
+            height: 600,
+        });
         assert!(is_stash_area(150, 400, off, 370));
         assert!(!is_stash_area(150, 140, off, 370));
     }
@@ -896,12 +1149,21 @@ mod tests {
     fn key_event_strings() {
         assert_eq!(event_to_string(65, false, false, false), "A");
         assert_eq!(event_to_string(65, true, false, false), "Ctrl + A");
-        assert_eq!(event_to_string(65, true, true, true), "Ctrl + Shift + Alt + A");
+        assert_eq!(
+            event_to_string(65, true, true, true),
+            "Ctrl + Shift + Alt + A"
+        );
         assert_eq!(event_to_string(65, false, true, true), "Shift + Alt + A");
         assert_eq!(event_to_string(17, true, false, false), "Ctrl");
         assert_eq!(event_to_string(0xA2, true, false, false), "Ctrl");
-        assert_eq!(event_to_string(0xA3, true, false, false), "Ctrl + CtrlRight");
-        assert_eq!(event_to_string(0xFF, true, false, false), "not_supported_key");
+        assert_eq!(
+            event_to_string(0xA3, true, false, false),
+            "Ctrl + CtrlRight"
+        );
+        assert_eq!(
+            event_to_string(0xFF, true, false, false),
+            "not_supported_key"
+        );
     }
 
     #[test]
@@ -917,6 +1179,12 @@ mod tests {
         assert_eq!(action_type(&Action::ToggleOverlay), "toggle-overlay");
         assert_eq!(action_type(&Action::TestOnly), "test-only");
         assert_eq!(action_type(&trigger("x")), "trigger-event");
-        assert_eq!(action_type(&Action::PasteInChat { text: String::new(), send: false }), "paste-in-chat");
+        assert_eq!(
+            action_type(&Action::PasteInChat {
+                text: String::new(),
+                send: false
+            }),
+            "paste-in-chat"
+        );
     }
 }

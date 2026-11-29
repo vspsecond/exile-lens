@@ -37,7 +37,8 @@ pub fn is_web_url(url: &str) -> bool {
 /// Parses `url` and returns it re-serialized if it is an http(s) URL with a host.
 fn parse_web_url(url: &str) -> Option<Url> {
     let parsed = Url::parse(url.trim()).ok()?;
-    let web = matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some_and(|h| !h.is_empty());
+    let web = matches!(parsed.scheme(), "http" | "https")
+        && parsed.host_str().is_some_and(|h| !h.is_empty());
     web.then_some(parsed)
 }
 
@@ -64,7 +65,14 @@ fn shell_open(href: &str) {
     unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         let file = HSTRING::from(href);
-        let res = ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        let res = ShellExecuteW(
+            None,
+            w!("open"),
+            &file,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
         // values <= 32 are errors
         if res.0 as usize <= 32 {
             log::warn!("[hardening] ShellExecuteW failed ({})", res.0 as usize);
@@ -113,7 +121,9 @@ pub fn navigation_allowed(url: &tauri::Url, allowed_origin: Option<&str>) -> boo
     match allowed_origin {
         None => true,
         Some(origin) => match Url::parse(origin) {
-            Ok(origin) => matches!(origin.scheme(), "http" | "https") && origin.origin() == url.origin(),
+            Ok(origin) => {
+                matches!(origin.scheme(), "http" | "https") && origin.origin() == url.origin()
+            }
             Err(_) => false,
         },
     }
@@ -139,13 +149,17 @@ pub fn open_trade_browser<R: Runtime>(app: &AppHandle<R>, url: &str) -> anyhow::
     }
 
     let data_dir = app.path().app_data_dir()?.join("trade-browser");
-    let window = WebviewWindowBuilder::new(app, TRADE_BROWSER_LABEL, WebviewUrl::External("about:blank".parse()?))
-        .title("Exile Lens - Trade")
-        .inner_size(1100.0, 850.0)
-        .decorations(true)
-        .data_directory(data_dir)
-        .on_navigation(|u| u.as_str() == "about:blank" || navigation_allowed(u, None))
-        .build()?;
+    let window = WebviewWindowBuilder::new(
+        app,
+        TRADE_BROWSER_LABEL,
+        WebviewUrl::External("about:blank".parse()?),
+    )
+    .title("Exile Lens - Trade")
+    .inner_size(1100.0, 850.0)
+    .decorations(true)
+    .data_directory(data_dir)
+    .on_navigation(|u| u.as_str() == "about:blank" || navigation_allowed(u, None))
+    .build()?;
     harden_window(&window, None);
     // queued after the hardening callback, so the page loads with it applied
     window.navigate(url)?;
@@ -159,14 +173,17 @@ mod win {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{
         take_pwstr, DownloadStartingEventHandler, LaunchingExternalUriSchemeEventHandler,
-        NavigationStartingEventHandler, NewWindowRequestedEventHandler, PermissionRequestedEventHandler,
-        ServerCertificateErrorDetectedEventHandler,
+        NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+        PermissionRequestedEventHandler, ServerCertificateErrorDetectedEventHandler,
     };
     use windows::core::{Interface, PWSTR};
 
     /// # Safety
     /// Must run on the thread that owns `controller`.
-    pub unsafe fn harden(controller: &ICoreWebView2Controller, allowed_origin: Option<String>) -> windows::core::Result<()> {
+    pub unsafe fn harden(
+        controller: &ICoreWebView2Controller,
+        allowed_origin: Option<String>,
+    ) -> windows::core::Result<()> {
         unsafe {
             let webview = controller.CoreWebView2()?;
             let release = !cfg!(debug_assertions);
@@ -287,12 +304,27 @@ mod tests {
     #[test]
     fn navigation_rules() {
         let own = Some("http://127.0.0.1:1234");
-        assert!(navigation_allowed(&url("http://127.0.0.1:1234/index.html#/x"), own));
-        assert!(!navigation_allowed(&url("http://127.0.0.1:1235/index.html"), own));
-        assert!(!navigation_allowed(&url("http://localhost:1234/index.html"), own));
+        assert!(navigation_allowed(
+            &url("http://127.0.0.1:1234/index.html#/x"),
+            own
+        ));
+        assert!(!navigation_allowed(
+            &url("http://127.0.0.1:1235/index.html"),
+            own
+        ));
+        assert!(!navigation_allowed(
+            &url("http://localhost:1234/index.html"),
+            own
+        ));
         assert!(!navigation_allowed(&url("https://127.0.0.1:1234/"), own));
-        assert!(!navigation_allowed(&url("https://www.pathofexile.com/trade"), own));
-        assert!(navigation_allowed(&url("https://www.pathofexile.com/trade"), None));
+        assert!(!navigation_allowed(
+            &url("https://www.pathofexile.com/trade"),
+            own
+        ));
+        assert!(navigation_allowed(
+            &url("https://www.pathofexile.com/trade"),
+            None
+        ));
         assert!(navigation_allowed(&url("http://example.com/"), None));
         for bad in [
             "file:///C:/Windows/win.ini",
@@ -308,8 +340,14 @@ mod tests {
             assert!(!navigation_allowed(&url(bad), None), "{bad}");
             assert!(!navigation_allowed(&url(bad), own), "{bad}");
         }
-        assert!(!navigation_allowed(&url("http://127.0.0.1:1234/"), Some("not a url")));
-        assert!(!navigation_allowed(&url("http://127.0.0.1:1234/"), Some("file:///C:/")));
+        assert!(!navigation_allowed(
+            &url("http://127.0.0.1:1234/"),
+            Some("not a url")
+        ));
+        assert!(!navigation_allowed(
+            &url("http://127.0.0.1:1234/"),
+            Some("file:///C:/")
+        ));
         // internal rule only adds about:blank
         assert!(navigation_ok("about:blank", own));
         assert!(!navigation_ok("about:srcdoc", own));
@@ -320,10 +358,20 @@ mod tests {
     fn web_urls() {
         assert!(parse_web_url("https://www.pathofexile.com/trade?a=b c").is_some());
         assert_eq!(
-            parse_web_url("https://example.com/a b\"c").unwrap().as_str(),
+            parse_web_url("https://example.com/a b\"c")
+                .unwrap()
+                .as_str(),
             "https://example.com/a%20b%22c"
         );
-        for bad in ["file:///C:/x", "ms-settings:", "javascript:1", "http://", "", "C:\\Windows\\notepad.exe", "\\\\server\\share"] {
+        for bad in [
+            "file:///C:/x",
+            "ms-settings:",
+            "javascript:1",
+            "http://",
+            "",
+            "C:\\Windows\\notepad.exe",
+            "\\\\server\\share",
+        ] {
             assert!(parse_web_url(bad).is_none(), "{bad}");
         }
     }

@@ -104,7 +104,11 @@ impl ServerHandle {
     /// `subscribe` only sees events passed to `emit_client_event`. For tests of
     /// modules that need a `ServerHandle`.
     pub fn detached(game: Game) -> Arc<Self> {
-        Arc::new(Self { game, port: 0, bus: Arc::new(Bus::new()) })
+        Arc::new(Self {
+            game,
+            port: 0,
+            bus: Arc::new(Bus::new()),
+        })
     }
 
     /// Deliver an event to subscribers as if a client had sent it.
@@ -133,7 +137,10 @@ struct BusInner {
 impl Bus {
     fn new() -> Self {
         let (events, _) = broadcast::channel(256);
-        Self { inner: Mutex::new(BusInner::default()), events }
+        Self {
+            inner: Mutex::new(BusInner::default()),
+            events,
+        }
     }
 
     /// Registers a client and makes it last-active (like `connection` in TS).
@@ -175,7 +182,9 @@ impl Bus {
     }
 
     fn send(&self, target: Target, event: &IpcEvent) {
-        let Ok(json) = serde_json::to_string(event) else { return };
+        let Ok(json) = serde_json::to_string(event) else {
+            return;
+        };
         let msg = Utf8Bytes::from(json);
         let inner = self.inner.lock();
         match target {
@@ -195,7 +204,9 @@ impl Bus {
     }
 
     fn send_to(&self, id: ClientId, event: &IpcEvent) {
-        let Ok(json) = serde_json::to_string(event) else { return };
+        let Ok(json) = serde_json::to_string(event) else {
+            return;
+        };
         let inner = self.inner.lock();
         if let Some((_, tx)) = inner.clients.iter().find(|(cid, _)| *cid == id) {
             let _ = tx.send(Utf8Bytes::from(json));
@@ -261,7 +272,11 @@ pub async fn start(opts: ServerOptions) -> anyhow::Result<Arc<ServerHandle>> {
         }
     });
 
-    Ok(Arc::new(ServerHandle { game: opts.game, port, bus }))
+    Ok(Arc::new(ServerHandle {
+        game: opts.game,
+        port,
+        bus,
+    }))
 }
 
 fn router(state: Arc<AppState>) -> Router {
@@ -280,7 +295,9 @@ fn router(state: Arc<AppState>) -> Router {
 /// visible ASCII (treated as untrusted).
 fn single_header(headers: &HeaderMap, name: header::HeaderName) -> Result<Option<&str>, ()> {
     let mut values = headers.get_all(name).iter();
-    let Some(first) = values.next() else { return Ok(None) };
+    let Some(first) = values.next() else {
+        return Ok(None);
+    };
     if values.next().is_some() {
         return Err(());
     }
@@ -305,8 +322,14 @@ async fn trust_layer(State(port): State<u16>, req: Request, next: Next) -> Respo
         deny()
     };
     let headers = res.headers_mut();
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::X_FRAME_OPTIONS,
+        HeaderValue::from_static("SAMEORIGIN"),
+    );
     headers.insert(
         header::HeaderName::from_static("cross-origin-resource-policy"),
         HeaderValue::from_static("same-origin"),
@@ -367,7 +390,10 @@ async fn handle_socket(socket: WebSocket, st: Arc<AppState>) {
 
     st.bus.send_to(
         id,
-        &IpcEvent::new(EV_LOG_ENTRY, serde_json::json!({ "message": st.logger.history() })),
+        &IpcEvent::new(
+            EV_LOG_ENTRY,
+            serde_json::json!({ "message": st.logger.history() }),
+        ),
     );
 
     while let Some(msg) = stream.next().await {
@@ -381,7 +407,9 @@ async fn handle_socket(socket: WebSocket, st: Arc<AppState>) {
             Ok(_) => continue,
         };
         // malformed messages are ignored
-        let Ok(event) = serde_json::from_str::<IpcEvent>(text.as_str()) else { continue };
+        let Ok(event) = serde_json::from_str::<IpcEvent>(text.as_str()) else {
+            continue;
+        };
         handle_client_event(&st, id, event).await;
     }
 
@@ -400,11 +428,15 @@ async fn handle_client_event(st: &AppState, id: ClientId, event: IpcEvent) {
 
     if let Some(cfg) = save {
         if let Err(err) = st.config.save(&cfg.contents, cfg.is_temporary).await {
-            st.logger.write(&format!("error [config] failed to save the config: {err}"));
+            st.logger
+                .write(&format!("error [config] failed to save the config: {err}"));
         }
         st.bus.send(
             Target::Broadcast,
-            &IpcEvent::new(EV_CONFIG_CHANGED, serde_json::json!({ "contents": cfg.contents })),
+            &IpcEvent::new(
+                EV_CONFIG_CHANGED,
+                serde_json::json!({ "contents": cfg.contents }),
+            ),
         );
     }
 }
@@ -447,15 +479,22 @@ fn segment_ok(segment: &str) -> bool {
     {
         return false;
     }
-    let stem = segment.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
     let numbered = |prefix: &str| {
         stem.strip_prefix(prefix).is_some_and(|tail| {
             let mut chars = tail.chars();
             matches!((chars.next(), chars.next()), (Some(c), None) if c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
         })
     };
-    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || numbered("COM")
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || numbered("COM")
         || numbered("LPT");
     !device
 }
@@ -506,8 +545,10 @@ async fn static_route(State(st): State<Arc<AppState>>, req: Request) -> Response
     match tokio::fs::read(&file).await {
         Ok(bytes) => {
             let mut res = Response::new(Body::from(bytes));
-            res.headers_mut()
-                .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type(&file)));
+            res.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(content_type(&file)),
+            );
             if rel == Path::new("index.html") {
                 res.headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
@@ -570,8 +611,18 @@ mod tests {
             // normal page loads / fetches / WS from our own page
             (Some("127.0.0.1:4321"), None, None, true),
             (Some("127.0.0.1:4321"), None, Some("none"), true),
-            (Some("127.0.0.1:4321"), Some("http://127.0.0.1:4321"), Some("same-origin"), true),
-            (Some("localhost:4321"), Some("http://localhost:4321"), Some("same-origin"), true),
+            (
+                Some("127.0.0.1:4321"),
+                Some("http://127.0.0.1:4321"),
+                Some("same-origin"),
+                true,
+            ),
+            (
+                Some("localhost:4321"),
+                Some("http://localhost:4321"),
+                Some("same-origin"),
+                true,
+            ),
             // missing / rebinding / wrong port Host
             (None, None, None, false),
             (Some(""), None, None, false),
@@ -584,20 +635,49 @@ mod tests {
             (Some("[::1]:4321"), None, None, false),
             (Some("LOCALHOST:4321"), None, None, false),
             // hostile Origin
-            (Some("127.0.0.1:4321"), Some("https://evil.com"), None, false),
+            (
+                Some("127.0.0.1:4321"),
+                Some("https://evil.com"),
+                None,
+                false,
+            ),
             (Some("127.0.0.1:4321"), Some("null"), None, false),
-            (Some("127.0.0.1:4321"), Some("http://localhost:4321"), None, false),
-            (Some("127.0.0.1:4321"), Some("https://127.0.0.1:4321"), None, false),
-            (Some("127.0.0.1:4321"), Some("http://127.0.0.1:1234"), None, false),
+            (
+                Some("127.0.0.1:4321"),
+                Some("http://localhost:4321"),
+                None,
+                false,
+            ),
+            (
+                Some("127.0.0.1:4321"),
+                Some("https://127.0.0.1:4321"),
+                None,
+                false,
+            ),
+            (
+                Some("127.0.0.1:4321"),
+                Some("http://127.0.0.1:1234"),
+                None,
+                false,
+            ),
             (Some("127.0.0.1:4321"), Some(""), None, false),
             // cross-site / same-site fetch metadata
             (Some("127.0.0.1:4321"), None, Some("cross-site"), false),
             (Some("127.0.0.1:4321"), None, Some("same-site"), false),
-            (Some("127.0.0.1:4321"), Some("http://127.0.0.1:4321"), Some("cross-site"), false),
+            (
+                Some("127.0.0.1:4321"),
+                Some("http://127.0.0.1:4321"),
+                Some("cross-site"),
+                false,
+            ),
             (Some("127.0.0.1:4321"), None, Some(""), false),
         ];
         for (host, origin, site, expected) in cases {
-            assert_eq!(is_trusted(*host, *origin, *site, p), *expected, "{host:?} {origin:?} {site:?}");
+            assert_eq!(
+                is_trusted(*host, *origin, *site, p),
+                *expected,
+                "{host:?} {origin:?} {site:?}"
+            );
         }
     }
 
@@ -606,20 +686,35 @@ mod tests {
         let mut h = HeaderMap::new();
         h.append(header::HOST, HeaderValue::from_static("127.0.0.1:5"));
         assert!(request_is_trusted(&h, 5));
-        h.append(header::ORIGIN, HeaderValue::from_static("http://127.0.0.1:5"));
-        h.append(header::ORIGIN, HeaderValue::from_static("http://127.0.0.1:5"));
+        h.append(
+            header::ORIGIN,
+            HeaderValue::from_static("http://127.0.0.1:5"),
+        );
+        h.append(
+            header::ORIGIN,
+            HeaderValue::from_static("http://127.0.0.1:5"),
+        );
         assert!(!request_is_trusted(&h, 5));
     }
 
     #[test]
     fn static_paths() {
-        assert_eq!(sanitize_static_path("/").unwrap(), PathBuf::from("index.html"));
-        assert_eq!(sanitize_static_path("").unwrap(), PathBuf::from("index.html"));
+        assert_eq!(
+            sanitize_static_path("/").unwrap(),
+            PathBuf::from("index.html")
+        );
+        assert_eq!(
+            sanitize_static_path("").unwrap(),
+            PathBuf::from("index.html")
+        );
         assert_eq!(
             sanitize_static_path("/assets/a%20b.js").unwrap(),
             PathBuf::from("assets").join("a b.js")
         );
-        assert_eq!(sanitize_static_path("/./x//y.png").unwrap(), PathBuf::from("x").join("y.png"));
+        assert_eq!(
+            sanitize_static_path("/./x//y.png").unwrap(),
+            PathBuf::from("x").join("y.png")
+        );
         for bad in [
             "/../x",
             "/a/../../x",
@@ -645,7 +740,10 @@ mod tests {
             let res = sanitize_static_path(bad);
             assert!(res.is_err(), "{bad} -> {res:?}");
         }
-        assert_eq!(sanitize_static_path("/%ff").unwrap_err(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            sanitize_static_path("/%ff").unwrap_err(),
+            StatusCode::BAD_REQUEST
+        );
         // legit names that look a bit like device names
         assert!(sanitize_static_path("/console.js").is_ok());
         assert!(sanitize_static_path("/com10.js").is_ok());
@@ -653,8 +751,14 @@ mod tests {
 
     #[test]
     fn content_types() {
-        assert_eq!(content_type(Path::new("index.html")), "text/html; charset=utf-8");
-        assert_eq!(content_type(Path::new("a.JS")), "text/javascript; charset=utf-8");
+        assert_eq!(
+            content_type(Path::new("index.html")),
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(
+            content_type(Path::new("a.JS")),
+            "text/javascript; charset=utf-8"
+        );
         assert_eq!(content_type(Path::new("x.ndjson")), "application/x-ndjson");
         assert_eq!(content_type(Path::new("x.woff2")), "font/woff2");
         assert_eq!(content_type(Path::new("x.bin")), "application/octet-stream");

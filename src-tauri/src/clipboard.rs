@@ -56,7 +56,10 @@ mod sys {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
         }
-        Err(anyhow::anyhow!("clipboard unavailable: {}", last.map(|e| e.to_string()).unwrap_or_default()))
+        Err(anyhow::anyhow!(
+            "clipboard unavailable: {}",
+            last.map(|e| e.to_string()).unwrap_or_default()
+        ))
     }
 
     pub fn read() -> anyhow::Result<String> {
@@ -139,7 +142,11 @@ impl HostClipboard {
         Self::with_backend(Some(game), logger, Box::new(SystemClipboard))
     }
 
-    pub(crate) fn with_backend(game: Option<Game>, logger: Arc<Logger>, backend: Box<dyn ClipboardBackend>) -> Self {
+    pub(crate) fn with_backend(
+        game: Option<Game>,
+        logger: Arc<Logger>,
+        backend: Box<dyn ClipboardBackend>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 backend,
@@ -155,7 +162,9 @@ impl HostClipboard {
     }
 
     pub fn update_options(&self, restore_clipboard: bool) {
-        self.inner.should_restore.store(restore_clipboard, Ordering::SeqCst);
+        self.inner
+            .should_restore
+            .store(restore_clipboard, Ordering::SeqCst);
     }
 
     /// PoE 2 `initialDelay` in ms (0 for PoE 1). Ignored for a PoE 1 clipboard,
@@ -173,7 +182,10 @@ impl HostClipboard {
     /// `press_copy_keys` is called once the clipboard is prepared, so the game
     /// never copies the item before we clear the old item text. Must be called
     /// from within a tokio runtime (the poll runs on a spawned task).
-    pub async fn read_item_text<F: FnOnce() + Send>(&self, press_copy_keys: F) -> anyhow::Result<String> {
+    pub async fn read_item_text<F: FnOnce() + Send>(
+        &self,
+        press_copy_keys: F,
+    ) -> anyhow::Result<String> {
         let inner = &self.inner;
         inner.elapsed.store(0, Ordering::SeqCst);
 
@@ -241,7 +253,9 @@ impl HostClipboard {
                         let _ = inner.backend.write(&text_before);
                     }
                     *inner.poll.lock() = None;
-                    inner.logger.write("warn [ClipboardPoller] No item text found.");
+                    inner
+                        .logger
+                        .write("warn [ClipboardPoller] No item text found.");
                     let _ = tx.send(Some(Err("Reading clipboard timed out".into())));
                     return;
                 }
@@ -314,31 +328,31 @@ async fn wait_poll(mut rx: watch::Receiver<PollResult>) -> anyhow::Result<String
 
 /// `firstLine` of `LANGUAGE_DETECTOR`, PoE 1 (`awakened-poe-trade`).
 const POE1_FIRST_LINES: &[&str] = &[
-    "Item Class: ",       // en
-    "Класс предмета: ",   // ru
-    "Classe d'objet: ",   // fr
+    "Item Class: ",        // en
+    "Класс предмета: ",    // ru
+    "Classe d'objet: ",    // fr
     "Gegenstandsklasse: ", // de
-    "Classe do Item: ",   // pt
-    "Clase de objeto: ",  // es
+    "Classe do Item: ",    // pt
+    "Clase de objeto: ",   // es
     "ชนิดไอเทม: ",          // th
-    "아이템 종류: ",        // ko
+    "아이템 종류: ",       // ko
     "物品種類: ",          // cmn-Hant
     "物品类别: ",          // cmn-Hans
 ];
 
 /// `(firstLine, uncutSkillGemLine)` of `LANGUAGE_DETECTOR`, PoE 2 (`exiled-exchange-2`).
 const POE2_LINES: &[(&str, &str)] = &[
-    ("Item Class: ", "Rarity: "),              // en
-    ("Класс предмета: ", "Редкость: "),        // ru
-    ("Classe d'objet: ", "Rareté: "),          // fr
-    ("Gegenstandsklasse: ", "Seltenheit: "),   // de
-    ("Classe do Item: ", "Raridade: "),        // pt
-    ("Clase de objeto: ", "Rareza: "),         // es
-    ("ชนิดไอเทม: ", "Rarity: "),                 // th
-    ("아이템 종류: ", "아이템 희귀도: "),        // ko
-    ("物品種類: ", "稀有度: "),                // cmn-Hant
-    ("物品类别: ", "Rarity: "),                // cmn-Hans
-    ("アイテムクラス: ", "レアリティ: "),      // ja
+    ("Item Class: ", "Rarity: "),            // en
+    ("Класс предмета: ", "Редкость: "),      // ru
+    ("Classe d'objet: ", "Rareté: "),        // fr
+    ("Gegenstandsklasse: ", "Seltenheit: "), // de
+    ("Classe do Item: ", "Raridade: "),      // pt
+    ("Clase de objeto: ", "Rareza: "),       // es
+    ("ชนิดไอเทม: ", "Rarity: "),              // th
+    ("아이템 종류: ", "아이템 희귀도: "),    // ko
+    ("物品種類: ", "稀有度: "),              // cmn-Hant
+    ("物品类别: ", "Rarity: "),              // cmn-Hans
+    ("アイテムクラス: ", "レアリティ: "),    // ja
 ];
 
 /// Port of `isPoeItem` for one game.
@@ -433,7 +447,8 @@ mod tests {
         let mock = Arc::new(Mock::default());
         *mock.text.lock() = initial.to_string();
         let logger = Logger::new();
-        let clip = HostClipboard::with_backend(game, logger.clone(), Box::new(MockBackend(mock.clone())));
+        let clip =
+            HostClipboard::with_backend(game, logger.clone(), Box::new(MockBackend(mock.clone())));
         (Arc::new(clip), mock, logger)
     }
 
@@ -478,7 +493,9 @@ mod tests {
     async fn read_item_without_restore_keeps_item() {
         let (clip, mock, _) = make(Some(Game::Poe1), "secret");
         let m = mock.clone();
-        clip.read_item_text(move || *m.text.lock() = POE1_ITEM.to_string()).await.unwrap();
+        clip.read_item_text(move || *m.text.lock() = POE1_ITEM.to_string())
+            .await
+            .unwrap();
         assert_eq!(*mock.text.lock(), POE1_ITEM);
     }
 
@@ -497,7 +514,10 @@ mod tests {
         let ms = start.elapsed().as_millis();
         assert!((528..=560).contains(&ms), "{ms}");
         assert_eq!(*mock.text.lock(), "secret");
-        assert_eq!(logger.history(), "warn [ClipboardPoller] No item text found.\n");
+        assert_eq!(
+            logger.history(),
+            "warn [ClipboardPoller] No item text found.\n"
+        );
         assert!(!clip.is_polling());
     }
 
@@ -507,7 +527,9 @@ mod tests {
         clip.update_delay(200);
         let m = mock.clone();
         let start = tokio::time::Instant::now();
-        clip.read_item_text(move || *m.text.lock() = POE2_ITEM.to_string()).await.unwrap();
+        clip.read_item_text(move || *m.text.lock() = POE2_ITEM.to_string())
+            .await
+            .unwrap();
         assert_eq!(start.elapsed().as_millis(), 200);
 
         // PoE 1 ignores update_delay
@@ -515,7 +537,9 @@ mod tests {
         clip.update_delay(0);
         let m = mock.clone();
         let start = tokio::time::Instant::now();
-        clip.read_item_text(move || *m.text.lock() = POE1_ITEM.to_string()).await.unwrap();
+        clip.read_item_text(move || *m.text.lock() = POE1_ITEM.to_string())
+            .await
+            .unwrap();
         assert_eq!(start.elapsed().as_millis(), 48);
     }
 
@@ -546,7 +570,14 @@ mod tests {
         assert_eq!(first.await.unwrap().unwrap(), POE1_ITEM);
         assert_eq!(presses.load(Ordering::SeqCst), 2);
         // only one "prepare" read + write happened (the second call just pressed keys)
-        assert_eq!(mock.log.lock().iter().filter(|l| l.starts_with("write")).count(), 0);
+        assert_eq!(
+            mock.log
+                .lock()
+                .iter()
+                .filter(|l| l.starts_with("write"))
+                .count(),
+            0
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -555,7 +586,10 @@ mod tests {
         mock.fail_read.store(true, Ordering::SeqCst);
         let pressed = Arc::new(AtomicBool::new(false));
         let p = pressed.clone();
-        assert!(clip.read_item_text(move || p.store(true, Ordering::SeqCst)).await.is_err());
+        assert!(clip
+            .read_item_text(move || p.store(true, Ordering::SeqCst))
+            .await
+            .is_err());
         assert!(!pressed.load(Ordering::SeqCst));
         assert!(!clip.is_polling());
     }

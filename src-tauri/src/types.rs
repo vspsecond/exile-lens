@@ -86,7 +86,10 @@ pub struct IpcEvent {
 
 impl IpcEvent {
     pub fn new(name: &str, payload: serde_json::Value) -> Self {
-        Self { name: name.to_string(), payload }
+        Self {
+            name: name.to_string(),
+            payload,
+        }
     }
 }
 

@@ -67,7 +67,12 @@ async fn start(game: Game) -> Env {
     })
     .await
     .unwrap();
-    Env { _dir: dir, data_dir, handle, logger }
+    Env {
+        _dir: dir,
+        data_dir,
+        handle,
+        logger,
+    }
 }
 
 struct HttpResponse {
@@ -83,7 +88,9 @@ impl HttpResponse {
     fn header(&self, name: &str) -> Option<String> {
         self.head.lines().skip(1).find_map(|l| {
             let (k, v) = l.split_once(':')?;
-            k.trim().eq_ignore_ascii_case(name).then(|| v.trim().to_string())
+            k.trim()
+                .eq_ignore_ascii_case(name)
+                .then(|| v.trim().to_string())
         })
     }
 }
@@ -107,7 +114,10 @@ async fn raw(port: u16, request: &[u8]) -> HttpResponse {
         .await
         .expect("response timeout")
         .ok();
-    let split = buf.windows(4).position(|w| w == b"\r\n\r\n").expect("no header end");
+    let split = buf
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("no header end");
     let head = String::from_utf8_lossy(&buf[..split]).into_owned();
     let body = buf[split + 4..].to_vec();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
@@ -128,8 +138,14 @@ async fn trusted_index_and_assets() {
     let res = get(p, "/", &[host(p)]).await;
     assert_eq!(res.status, 200);
     assert_eq!(res.body_str(), INDEX);
-    assert_eq!(res.header("content-type").as_deref(), Some("text/html; charset=utf-8"));
-    assert_eq!(res.header("x-content-type-options").as_deref(), Some("nosniff"));
+    assert_eq!(
+        res.header("content-type").as_deref(),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(
+        res.header("x-content-type-options").as_deref(),
+        Some("nosniff")
+    );
 
     // what the page itself sends
     let res = get(
@@ -143,9 +159,20 @@ async fn trusted_index_and_assets() {
     )
     .await;
     assert_eq!(res.status, 200);
-    assert_eq!(res.header("content-type").as_deref(), Some("text/javascript; charset=utf-8"));
+    assert_eq!(
+        res.header("content-type").as_deref(),
+        Some("text/javascript; charset=utf-8")
+    );
 
-    let res = get(p, "/index.html", &[format!("Host: localhost:{p}"), "Sec-Fetch-Site: none".into()]).await;
+    let res = get(
+        p,
+        "/index.html",
+        &[
+            format!("Host: localhost:{p}"),
+            "Sec-Fetch-Site: none".into(),
+        ],
+    )
+    .await;
     assert_eq!(res.status, 200);
 
     let res = get(p, "/missing.js", &[host(p)]).await;
@@ -166,16 +193,28 @@ async fn untrusted_requests_are_denied_everywhere() {
         vec![host(p), "Sec-Fetch-Site: cross-site".into()],
         vec![host(p), "Sec-Fetch-Site: same-site".into()],
         vec![format!("Host: evil.com:{p}")],
-        vec![format!("Host: rebind.attacker.example:{p}"), format!("Origin: http://rebind.attacker.example:{p}")],
+        vec![
+            format!("Host: rebind.attacker.example:{p}"),
+            format!("Origin: http://rebind.attacker.example:{p}"),
+        ],
         vec![format!("Host: 127.0.0.1:{}", p.wrapping_add(1))],
         vec![],
         vec![host(p), host(p)],
     ];
     for headers in &hostile {
-        for target in ["/", "/index.html", "/config", "/proxy/www.pathofexile.com/api/trade/data/stats", "/events"] {
+        for target in [
+            "/",
+            "/index.html",
+            "/config",
+            "/proxy/www.pathofexile.com/api/trade/data/stats",
+            "/events",
+        ] {
             let res = get(p, target, headers).await;
             assert_eq!(res.status, 403, "{target} {headers:?}");
-            assert!(!res.body_str().contains("exile lens test"), "{target} {headers:?}");
+            assert!(
+                !res.body_str().contains("exile lens test"),
+                "{target} {headers:?}"
+            );
             assert!(!res.body_str().contains("version"), "{target} {headers:?}");
         }
     }
@@ -185,7 +224,12 @@ async fn untrusted_requests_are_denied_everywhere() {
 async fn static_traversal_is_confined() {
     let env = start(Game::Poe1).await;
     let p = env.handle.port;
-    let abs_secret = env._dir.0.join("secret.txt").to_string_lossy().replace('\\', "/");
+    let abs_secret = env
+        ._dir
+        .0
+        .join("secret.txt")
+        .to_string_lossy()
+        .replace('\\', "/");
     let targets = [
         "/../secret.txt".to_string(),
         "/assets/../../secret.txt".into(),
@@ -213,13 +257,28 @@ async fn static_traversal_is_confined() {
     ];
     for target in &targets {
         let res = get(p, target, &[host(p)]).await;
-        assert!(matches!(res.status, 400 | 404), "{target} -> {}", res.status);
+        assert!(
+            matches!(res.status, 400 | 404),
+            "{target} -> {}",
+            res.status
+        );
         let body = res.body_str();
         assert!(!body.contains(SECRET), "{target} leaked");
-        assert!(!body.contains("[fonts]") && !body.contains("; for 16-bit"), "{target} leaked win.ini");
+        assert!(
+            !body.contains("[fonts]") && !body.contains("; for 16-bit"),
+            "{target} leaked win.ini"
+        );
     }
     // a raw backslash in the request line
-    let res = raw(p, format!("GET /..\\secret.txt HTTP/1.1\r\n{}\r\nConnection: close\r\n\r\n", host(p)).as_bytes()).await;
+    let res = raw(
+        p,
+        format!(
+            "GET /..\\secret.txt HTTP/1.1\r\n{}\r\nConnection: close\r\n\r\n",
+            host(p)
+        )
+        .as_bytes(),
+    )
+    .await;
     assert!(!res.body_str().contains(SECRET));
 }
 
@@ -228,9 +287,21 @@ async fn config_route_returns_host_state() {
     let env = start(Game::Poe2).await;
     let p = env.handle.port;
     // nothing saved yet: falls back to the import source
-    let res = get(p, "/config", &[host(p), format!("Origin: http://127.0.0.1:{p}"), "Sec-Fetch-Site: same-origin".into()]).await;
+    let res = get(
+        p,
+        "/config",
+        &[
+            host(p),
+            format!("Origin: http://127.0.0.1:{p}"),
+            "Sec-Fetch-Site: same-origin".into(),
+        ],
+    )
+    .await;
     assert_eq!(res.status, 200);
-    assert_eq!(res.header("content-type").as_deref(), Some("application/json"));
+    assert_eq!(
+        res.header("content-type").as_deref(),
+        Some("application/json")
+    );
     let json: serde_json::Value = serde_json::from_slice(&res.body).unwrap();
     assert_eq!(json["version"], "9.8.7");
     assert_eq!(json["contents"], r#"{"imported":true}"#);
@@ -273,7 +344,10 @@ fn refuses_non_loopback_listen() {
             static_dir: std::env::temp_dir(),
             listen: "0.0.0.0:0".parse().unwrap(),
             version: "0".into(),
-            config: Arc::new(ConfigStore::new(std::env::temp_dir().join("exile-lens-unused"), vec![])),
+            config: Arc::new(ConfigStore::new(
+                std::env::temp_dir().join("exile-lens-unused"),
+                vec![],
+            )),
             logger: Logger::new(),
         })
         .await;
@@ -303,14 +377,21 @@ async fn ws_handshake(port: u16, headers: &[String]) -> (u16, Option<Ws>) {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
-        let n = timeout(Duration::from_secs(10), stream.read(&mut byte)).await.unwrap().unwrap();
+        let n = timeout(Duration::from_secs(10), stream.read(&mut byte))
+            .await
+            .unwrap()
+            .unwrap();
         if n == 0 {
             break;
         }
         head.push(byte[0]);
     }
     let head = String::from_utf8_lossy(&head).into_owned();
-    let status: u16 = head.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let status: u16 = head
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     (status, (status == 101).then_some(Ws { stream }))
 }
 
@@ -384,7 +465,11 @@ impl Ws {
 }
 
 fn ws_headers(port: u16) -> Vec<String> {
-    vec![host(port), format!("Origin: http://127.0.0.1:{port}"), "Sec-Fetch-Site: same-origin".into()]
+    vec![
+        host(port),
+        format!("Origin: http://127.0.0.1:{port}"),
+        "Sec-Fetch-Site: same-origin".into(),
+    ]
 }
 
 async fn recv_sub(rx: &mut tokio::sync::broadcast::Receiver<IpcEvent>, name: &str) -> IpcEvent {
@@ -407,8 +492,15 @@ async fn hostile_ws_upgrade_is_refused() {
     for headers in [
         vec![host(p), "Origin: https://evil.com".to_string()],
         vec![host(p), "Origin: null".to_string()],
-        vec![host(p), format!("Origin: http://127.0.0.1:{p}"), "Sec-Fetch-Site: cross-site".to_string()],
-        vec![format!("Host: evil.com:{p}"), format!("Origin: http://evil.com:{p}")],
+        vec![
+            host(p),
+            format!("Origin: http://127.0.0.1:{p}"),
+            "Sec-Fetch-Site: cross-site".to_string(),
+        ],
+        vec![
+            format!("Host: evil.com:{p}"),
+            format!("Origin: http://evil.com:{p}"),
+        ],
         vec![],
     ] {
         let (status, ws) = ws_handshake(p, &headers).await;
@@ -432,26 +524,39 @@ async fn trusted_ws_events_both_ways() {
     // log history on connect
     let first = ws.recv_event().await.unwrap();
     assert_eq!(first.name, "MAIN->CLIENT::log-entry");
-    assert!(first.payload["message"].as_str().unwrap().contains("before connect"));
+    assert!(first.payload["message"]
+        .as_str()
+        .unwrap()
+        .contains("before connect"));
 
     // malformed messages are ignored, the connection survives
     ws.send_raw_text(b"not json").await;
     ws.send_raw_text(b"{\"payload\":1}").await;
     ws.send_raw_text(b"{{{").await;
 
-    ws.send("CLIENT->MAIN::used-recently", serde_json::json!({ "isOverlay": false })).await;
+    ws.send(
+        "CLIENT->MAIN::used-recently",
+        serde_json::json!({ "isOverlay": false }),
+    )
+    .await;
     let ev = recv_sub(&mut sub, "CLIENT->MAIN::used-recently").await;
     assert_eq!(ev.payload["isOverlay"], false);
 
     // core -> last-active client
-    env.handle.send_event(Target::LastActive, IpcEvent::new("MAIN->CLIENT::item-text", serde_json::json!({ "x": 1 })));
+    env.handle.send_event(
+        Target::LastActive,
+        IpcEvent::new("MAIN->CLIENT::item-text", serde_json::json!({ "x": 1 })),
+    );
     let ev = ws.recv_named("MAIN->CLIENT::item-text").await.unwrap();
     assert_eq!(ev.payload["x"], 1);
 
     // new logger lines are forwarded
     env.logger.write("info [test] after connect");
     let ev = ws.recv_named("MAIN->CLIENT::log-entry").await.unwrap();
-    assert!(ev.payload["message"].as_str().unwrap().contains("after connect"));
+    assert!(ev.payload["message"]
+        .as_str()
+        .unwrap()
+        .contains("after connect"));
 
     // server still serves HTTP
     assert_eq!(get(p, "/", &[host(p)]).await.status, 200);
@@ -467,23 +572,40 @@ async fn save_config_writes_and_broadcasts() {
     let (mut a, mut b) = (a.unwrap(), b.unwrap());
 
     let contents = r#"{"widgets":[],"overlayKey":"Shift + Space"}"#;
-    a.send("CLIENT->MAIN::save-config", serde_json::json!({ "contents": contents, "isTemporary": false })).await;
+    a.send(
+        "CLIENT->MAIN::save-config",
+        serde_json::json!({ "contents": contents, "isTemporary": false }),
+    )
+    .await;
 
     // both clients get config-changed
     for ws in [&mut a, &mut b] {
         let ev = ws.recv_named("MAIN->CLIENT::config-changed").await.unwrap();
         assert_eq!(ev.payload["contents"], contents);
     }
-    assert_eq!(std::fs::read_to_string(env.data_dir.join("config.json")).unwrap(), contents);
+    assert_eq!(
+        std::fs::read_to_string(env.data_dir.join("config.json")).unwrap(),
+        contents
+    );
     // subscribers see the save-config event too
     let ev = recv_sub(&mut sub, "CLIENT->MAIN::save-config").await;
     assert_eq!(ev.payload["contents"], contents);
 
     // temporary saves go to config.json.tmp from now on
-    a.send("CLIENT->MAIN::save-config", serde_json::json!({ "contents": "tmp", "isTemporary": true })).await;
+    a.send(
+        "CLIENT->MAIN::save-config",
+        serde_json::json!({ "contents": "tmp", "isTemporary": true }),
+    )
+    .await;
     a.recv_named("MAIN->CLIENT::config-changed").await.unwrap();
-    assert_eq!(std::fs::read_to_string(env.data_dir.join("config.json.tmp")).unwrap(), "tmp");
-    assert_eq!(std::fs::read_to_string(env.data_dir.join("config.json")).unwrap(), contents);
+    assert_eq!(
+        std::fs::read_to_string(env.data_dir.join("config.json.tmp")).unwrap(),
+        "tmp"
+    );
+    assert_eq!(
+        std::fs::read_to_string(env.data_dir.join("config.json")).unwrap(),
+        contents
+    );
 
     // /config now reads the file saves go to
     let res = get(p, "/config", &[host(p)]).await;
@@ -514,7 +636,10 @@ async fn close_leaves_one_client_last_active() {
     assert_eq!(ev.payload, serde_json::json!({ "isOverlay": true }));
     assert_eq!(env.handle.client_count(), 1);
 
-    env.handle.send_event(Target::LastActive, IpcEvent::new("MAIN->CLIENT::ping", serde_json::json!(null)));
+    env.handle.send_event(
+        Target::LastActive,
+        IpcEvent::new("MAIN->CLIENT::ping", serde_json::json!(null)),
+    );
     overlay.recv_named("MAIN->CLIENT::ping").await.unwrap();
 }
 

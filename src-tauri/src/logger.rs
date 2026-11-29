@@ -13,7 +13,10 @@ pub struct Logger {
 impl Logger {
     pub fn new() -> Arc<Self> {
         let (tx, _) = broadcast::channel(64);
-        Arc::new(Self { history: Mutex::new(String::new()), tx })
+        Arc::new(Self {
+            history: Mutex::new(String::new()),
+            tx,
+        })
     }
 
     /// `message` like `"error [Shortcuts] ..."`; a newline is appended.

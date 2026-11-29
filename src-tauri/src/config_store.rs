@@ -45,7 +45,8 @@ impl ConfigStore {
 
     pub async fn load(&self) -> Option<String> {
         let own = self.current_path().await;
-        let candidates = std::iter::once(own.as_path()).chain(self.import_from.iter().map(PathBuf::as_path));
+        let candidates =
+            std::iter::once(own.as_path()).chain(self.import_from.iter().map(PathBuf::as_path));
         for file in candidates {
             if let Ok(contents) = tokio::fs::read_to_string(file).await {
                 return Some(contents);
@@ -138,7 +139,10 @@ mod tests {
         assert_eq!(store.load().await.as_deref(), Some("own"));
         assert_eq!(std::fs::read_to_string(&first).unwrap(), "lite");
         assert_eq!(std::fs::read_to_string(&second).unwrap(), "upstream");
-        assert_eq!(std::fs::read_to_string(dir.join("poe1").join("config.json")).unwrap(), "own");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("poe1").join("config.json")).unwrap(),
+            "own"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -148,16 +152,31 @@ mod tests {
         let data = dir.join("poe2");
         let store = ConfigStore::new(data.clone(), vec![]);
         store.save("v1", false).await.unwrap();
-        assert_eq!(std::fs::read_to_string(data.join("config.json")).unwrap(), "v1");
+        assert_eq!(
+            std::fs::read_to_string(data.join("config.json")).unwrap(),
+            "v1"
+        );
 
         store.save("v2", true).await.unwrap();
-        assert_eq!(std::fs::read_to_string(data.join("config.json.tmp")).unwrap(), "v2");
-        assert_eq!(std::fs::read_to_string(data.join("config.json")).unwrap(), "v1");
+        assert_eq!(
+            std::fs::read_to_string(data.join("config.json.tmp")).unwrap(),
+            "v2"
+        );
+        assert_eq!(
+            std::fs::read_to_string(data.join("config.json")).unwrap(),
+            "v1"
+        );
 
         // later non-temporary saves still go to the .tmp file
         store.save("v3", false).await.unwrap();
-        assert_eq!(std::fs::read_to_string(data.join("config.json.tmp")).unwrap(), "v3");
-        assert_eq!(std::fs::read_to_string(data.join("config.json")).unwrap(), "v1");
+        assert_eq!(
+            std::fs::read_to_string(data.join("config.json.tmp")).unwrap(),
+            "v3"
+        );
+        assert_eq!(
+            std::fs::read_to_string(data.join("config.json")).unwrap(),
+            "v1"
+        );
         assert_eq!(store.load().await.as_deref(), Some("v3"));
         assert!(store.current_path().await.ends_with("config.json.tmp"));
 

@@ -64,11 +64,13 @@ impl log::Log for AppLog {
 
 fn init_log() {
     // The UI dev mode must not truncate the log of a normal running copy.
-    let file = std::env::var_os("APPDATA").filter(|_| !servers_only()).and_then(|appdata| {
-        let dir = PathBuf::from(appdata).join("com.vspsecond.exile-lens");
-        std::fs::create_dir_all(&dir).ok()?;
-        std::fs::File::create(dir.join("exile-lens.log")).ok()
-    });
+    let file = std::env::var_os("APPDATA")
+        .filter(|_| !servers_only())
+        .and_then(|appdata| {
+            let dir = PathBuf::from(appdata).join("com.vspsecond.exile-lens");
+            std::fs::create_dir_all(&dir).ok()?;
+            std::fs::File::create(dir.join("exile-lens.log")).ok()
+        });
     let logger = Box::leak(Box::new(AppLog {
         file: Mutex::new(file),
         written: std::sync::atomic::AtomicUsize::new(0),
@@ -120,7 +122,10 @@ fn start_servers_only(app: &AppHandle) {
         let app = app.clone();
         let data_root = data_root.clone();
         tauri::async_runtime::spawn(async move {
-            let store = Arc::new(ConfigStore::new(data_root.join(game.id()), import_sources(game)));
+            let store = Arc::new(ConfigStore::new(
+                data_root.join(game.id()),
+                import_sources(game),
+            ));
             let result = server::start(ServerOptions {
                 game,
                 static_dir: static_dir(&app, game),
@@ -150,7 +155,9 @@ struct TrayState {
 fn setup(app: &AppHandle) -> anyhow::Result<()> {
     let tracker = GameTracker::start();
     let input_tx = input::start_hooks();
-    let tray_state = Arc::new(TrayState { overlay_key: Mutex::new("Shift + Space".into()) });
+    let tray_state = Arc::new(TrayState {
+        overlay_key: Mutex::new("Shift + Space".into()),
+    });
     build_tray(app, tray_state.clone())?;
 
     for game in Game::ALL {
@@ -186,7 +193,11 @@ async fn start_game(
         logger: logger.clone(),
     })
     .await?;
-    logger.write(&format!("info Windows / {PRODUCT} v{} ({})", app.package_info().version, game.id()));
+    logger.write(&format!(
+        "info Windows / {PRODUCT} v{} ({})",
+        app.package_info().version,
+        game.id()
+    ));
 
     let overlay = GameOverlay::new(
         app.clone(),
@@ -198,8 +209,13 @@ async fn start_game(
         input_tx.subscribe(),
     );
     let control: Arc<dyn OverlayControl> = overlay.clone();
-    let area_tracker =
-        AreaTracker::new(server.clone(), control.clone(), input_tx.subscribe(), tracker.clone(), game);
+    let area_tracker = AreaTracker::new(
+        server.clone(),
+        control.clone(),
+        input_tx.subscribe(),
+        tracker.clone(),
+        game,
+    );
     visibility::start(server.clone(), control.clone(), input_tx.subscribe());
     let game_config = Arc::new(GameConfig::new(game, logger.clone()));
     let shortcuts = Shortcuts::new(ShortcutsDeps {
@@ -247,9 +263,16 @@ async fn start_game(
                 if !cfg.window_title.is_empty() {
                     tracker.set_title(game, &cfg.window_title);
                 }
-                shortcuts.update_actions(cfg.shortcuts, cfg.stash_scroll, cfg.log_keys, cfg.restore_clipboard);
+                shortcuts.update_actions(
+                    cfg.shortcuts,
+                    cfg.stash_scroll,
+                    cfg.log_keys,
+                    cfg.restore_clipboard,
+                );
                 shortcuts.update_delay(cfg.initial_delay);
-                game_config.read_config(cfg.game_config.as_deref().unwrap_or("")).await;
+                game_config
+                    .read_config(cfg.game_config.as_deref().unwrap_or(""))
+                    .await;
                 if overlay.is_game_active() {
                     shortcuts.set_game_active(true);
                 }
@@ -303,12 +326,24 @@ fn import_sources(game: Game) -> Vec<PathBuf> {
     };
     match game {
         Game::Poe1 => vec![
-            appdata.join("poe-trade-lite").join("apt-lite-data").join("config.json"),
-            appdata.join("awakened-poe-trade").join("apt-data").join("config.json"),
+            appdata
+                .join("poe-trade-lite")
+                .join("apt-lite-data")
+                .join("config.json"),
+            appdata
+                .join("awakened-poe-trade")
+                .join("apt-data")
+                .join("config.json"),
         ],
         Game::Poe2 => vec![
-            appdata.join("poe2-trade-lite").join("apt-lite-data").join("config.json"),
-            appdata.join("exiled-exchange-2").join("apt-data").join("config.json"),
+            appdata
+                .join("poe2-trade-lite")
+                .join("apt-lite-data")
+                .join("config.json"),
+            appdata
+                .join("exiled-exchange-2")
+                .join("apt-data")
+                .join("config.json"),
         ],
     }
 }
@@ -354,7 +389,12 @@ fn message_box(title: &str, text: &str) {
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
     unsafe {
-        MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(
+            None,
+            &HSTRING::from(text),
+            &HSTRING::from(title),
+            MB_OK | MB_ICONINFORMATION,
+        );
     }
 }
 

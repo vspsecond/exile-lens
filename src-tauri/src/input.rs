@@ -23,13 +23,36 @@ use tokio::sync::broadcast;
 
 #[derive(Debug, Clone, Copy)]
 pub enum InputEvent {
-    KeyDown { vk: Vk, ctrl: bool, alt: bool, shift: bool },
-    KeyUp { vk: Vk, ctrl: bool, alt: bool, shift: bool },
+    KeyDown {
+        vk: Vk,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+    },
+    KeyUp {
+        vk: Vk,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+    },
     /// Physical screen pixels.
-    MouseMove { x: i32, y: i32, ctrl: bool, alt: bool },
-    MouseDown { x: i32, y: i32 },
+    MouseMove {
+        x: i32,
+        y: i32,
+        ctrl: bool,
+        alt: bool,
+    },
+    MouseDown {
+        x: i32,
+        y: i32,
+    },
     /// rotation > 0 = wheel down (same sign as uiohook).
-    Wheel { x: i32, y: i32, rotation: i32, ctrl: bool },
+    Wheel {
+        x: i32,
+        y: i32,
+        rotation: i32,
+        ctrl: bool,
+    },
 }
 
 /// `dwExtraInfo` put on input we inject only for internal purposes; the hook
@@ -135,7 +158,8 @@ fn is_extended_key(vk: Vk) -> bool {
     matches!(
         vk,
         0x03        // VK_CANCEL
-        | 0x21..=0x28 // PageUp, PageDown, End, Home, arrows
+        | 0x21
+            ..=0x28 // PageUp, PageDown, End, Home, arrows
         | 0x2C      // VK_SNAPSHOT
         | 0x2D      // VK_INSERT
         | 0x2E      // VK_DELETE
@@ -212,11 +236,11 @@ mod win {
     use std::sync::atomic::{AtomicI16, AtomicU8, Ordering};
     use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::HiDpi::{
-        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-    };
     use windows::Win32::System::Threading::{
         GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
+    };
+    use windows::Win32::UI::HiDpi::{
+        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
@@ -293,7 +317,8 @@ mod win {
     }
 
     /// A swallowed Escape down also swallows its key up.
-    static ESCAPE_SWALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static ESCAPE_SWALLOWED: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
 
     /// Hold back a physical, unmodified Escape from the game while a price
     /// check is open over it. Injected input (our chat macros) always passes.
@@ -337,9 +362,19 @@ mod win {
                     let m = mods_from_mask(mask);
                     let vk = normalize_vk(kb.vkCode);
                     emit(if down {
-                        InputEvent::KeyDown { vk, ctrl: m.ctrl, alt: m.alt, shift: m.shift }
+                        InputEvent::KeyDown {
+                            vk,
+                            ctrl: m.ctrl,
+                            alt: m.alt,
+                            shift: m.shift,
+                        }
                     } else {
-                        InputEvent::KeyUp { vk, ctrl: m.ctrl, alt: m.alt, shift: m.shift }
+                        InputEvent::KeyUp {
+                            vk,
+                            ctrl: m.ctrl,
+                            alt: m.alt,
+                            shift: m.shift,
+                        }
                     });
                     if kb.vkCode == VK_ESCAPE && swallow_escape(kb.flags.0, down, m) {
                         return LRESULT(1);
@@ -364,7 +399,12 @@ mod win {
                         let last = LAST_MOVE_MS.load(Ordering::Relaxed);
                         if BUTTONS.load(Ordering::Relaxed) == 0 && ms.time.wrapping_sub(last) >= 8 {
                             LAST_MOVE_MS.store(ms.time, Ordering::Relaxed);
-                            emit(InputEvent::MouseMove { x, y, ctrl: m.ctrl, alt: m.alt });
+                            emit(InputEvent::MouseMove {
+                                x,
+                                y,
+                                ctrl: m.ctrl,
+                                alt: m.alt,
+                            });
                         }
                     }
                     msg @ (WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN) => {
@@ -379,7 +419,12 @@ mod win {
                         let accum = WHEEL_ACCUM.load(Ordering::Relaxed);
                         let (rotation, rest) = wheel_rotation(accum, delta);
                         WHEEL_ACCUM.store(rest, Ordering::Relaxed);
-                        emit(InputEvent::Wheel { x, y, rotation, ctrl: m.ctrl });
+                        emit(InputEvent::Wheel {
+                            x,
+                            y,
+                            rotation,
+                            ctrl: m.ctrl,
+                        });
                     }
                     _ => {}
                 }
@@ -428,7 +473,10 @@ mod win {
         }
         let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
         if sent as usize != inputs.len() {
-            log::warn!("[input] SendInput injected {sent} of {} events", inputs.len());
+            log::warn!(
+                "[input] SendInput injected {sent} of {} events",
+                inputs.len()
+            );
         }
     }
 
@@ -464,7 +512,9 @@ mod tests {
 
     #[test]
     fn extended_keys() {
-        for vk in [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0xA3, 0xA5, 0x6F] {
+        for vk in [
+            0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0xA3, 0xA5, 0x6F,
+        ] {
             assert!(is_extended_key(vk), "{vk:#x}");
         }
         for vk in [0x10, 0x11, 0x12, 0x41, 0x0D, 0x20, 0x60, 0xA2, 0xA4] {
@@ -488,7 +538,11 @@ mod tests {
         assert_eq!(mods_from_mask(0), Mods::default());
         assert_eq!(
             mods_from_mask(modifier_bit(0xA5) | modifier_bit(0xA0)),
-            Mods { ctrl: false, alt: true, shift: true }
+            Mods {
+                ctrl: false,
+                alt: true,
+                shift: true
+            }
         );
         assert!(mods_from_mask(modifier_bit(0xA3)).ctrl);
         assert_eq!(modifier_bit(0x41), 0);

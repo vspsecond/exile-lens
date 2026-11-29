@@ -52,11 +52,18 @@ impl Tracking {
     /// Windows branch of the TS: `closeThreshold * dpr`, `dipToScreenPoint(from)`,
     /// `dipToScreenRect(round(area))` (approximated as multiplying by `dpr`).
     fn from_payload(p: &TrackAreaPayload) -> Self {
-        let dpr = if p.dpr.is_finite() && p.dpr > 0.0 { p.dpr } else { 1.0 };
+        let dpr = if p.dpr.is_finite() && p.dpr > 0.0 {
+            p.dpr
+        } else {
+            1.0
+        };
         Tracking {
             hold_key: p.hold_key.clone(),
             close_threshold: p.close_threshold * dpr,
-            from: Point { x: (p.from.x * dpr).round(), y: (p.from.y * dpr).round() },
+            from: Point {
+                x: (p.from.x * dpr).round(),
+                y: (p.from.y * dpr).round(),
+            },
             area: Area {
                 x: (p.area.x.round() * dpr).round(),
                 y: (p.area.y.round() * dpr).round(),
@@ -85,7 +92,14 @@ enum Action {
 }
 
 /// `handleMouseMove`.
-fn on_mouse_move(t: &Tracking, x: i32, y: i32, ctrl: bool, alt: bool, is_interactable: bool) -> Action {
+fn on_mouse_move(
+    t: &Tracking,
+    x: i32,
+    y: i32,
+    ctrl: bool,
+    alt: bool,
+    is_interactable: bool,
+) -> Action {
     let modifier = if ctrl {
         Some("Ctrl")
     } else if alt {
@@ -173,7 +187,13 @@ impl AreaTracker {
     }
 
     fn handle_input(&self, ev: &InputEvent, server: &ServerHandle, overlay: &dyn OverlayControl) {
-        if let InputEvent::KeyDown { vk: VK_ESCAPE, ctrl, alt, shift } = *ev {
+        if let InputEvent::KeyDown {
+            vk: VK_ESCAPE,
+            ctrl,
+            alt,
+            shift,
+        } = *ev
+        {
             log::info!(
                 "[{}] Esc down: tracking={} grab={:?} interactable={} game_active={} mods={}",
                 self.game.id(),
@@ -232,10 +252,16 @@ impl AreaTracker {
     }
 
     fn close_widget(&self, server: &ServerHandle) {
-        log::info!("[{}] closing price check (Esc or mouse moved away)", self.game.id());
+        log::info!(
+            "[{}] closing price check (Esc or mouse moved away)",
+            self.game.id()
+        );
         server.send_event(
             Target::Broadcast,
-            IpcEvent::new("MAIN->OVERLAY::hide-exclusive-widget", serde_json::Value::Null),
+            IpcEvent::new(
+                "MAIN->OVERLAY::hide-exclusive-widget",
+                serde_json::Value::Null,
+            ),
         );
         self.remove_listeners();
     }
@@ -248,7 +274,10 @@ impl AreaTracker {
 
     fn grab_escape(&self) {
         let hwnd = self.tracker.hwnd(self.game);
-        log::info!("[{}] price check shown: tracking area, Esc grab on game window {hwnd:?}", self.game.id());
+        log::info!(
+            "[{}] price check shown: tracking area, Esc grab on game window {hwnd:?}",
+            self.game.id()
+        );
         if let Some(hwnd) = hwnd {
             *self.escape_hwnd.lock() = Some(hwnd);
             input::set_escape_grab(hwnd);
@@ -265,7 +294,12 @@ mod tests {
             hold_key: "Ctrl".into(),
             close_threshold: 40.0,
             from: Point { x: 100.0, y: 100.0 },
-            area: Area { x: 200.4, y: 50.0, width: 100.0, height: 60.0 },
+            area: Area {
+                x: 200.4,
+                y: 50.0,
+                width: 100.0,
+                height: 60.0,
+            },
             dpr: 1.5,
         })
     }
@@ -275,7 +309,15 @@ mod tests {
         let t = tracking();
         assert_eq!(t.close_threshold, 60.0);
         assert_eq!(t.from, Point { x: 150.0, y: 150.0 });
-        assert_eq!(t.area, Area { x: 300.0, y: 75.0, width: 150.0, height: 90.0 });
+        assert_eq!(
+            t.area,
+            Area {
+                x: 300.0,
+                y: 75.0,
+                width: 150.0,
+                height: 90.0
+            }
+        );
     }
 
     #[test]
@@ -291,7 +333,12 @@ mod tests {
 
     #[test]
     fn hit_test_is_strict() {
-        let a = Area { x: 0.0, y: 0.0, width: 10.0, height: 10.0 };
+        let a = Area {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        };
         assert!(is_point_inside_rect(5.0, 5.0, &a));
         assert!(!is_point_inside_rect(0.0, 5.0, &a));
         assert!(!is_point_inside_rect(10.0, 5.0, &a));
@@ -302,11 +349,20 @@ mod tests {
     fn move_beyond_threshold_hides() {
         let t = tracking();
         // Within 60px of (150,150): nothing.
-        assert_eq!(on_mouse_move(&t, 190, 150, false, false, false), Action::None);
+        assert_eq!(
+            on_mouse_move(&t, 190, 150, false, false, false),
+            Action::None
+        );
         // Beyond threshold without hold key.
-        assert_eq!(on_mouse_move(&t, 211, 150, false, false, false), Action::HideWidget);
+        assert_eq!(
+            on_mouse_move(&t, 211, 150, false, false, false),
+            Action::HideWidget
+        );
         // Alt is not the hold key (Ctrl).
-        assert_eq!(on_mouse_move(&t, 211, 150, false, true, false), Action::HideWidget);
+        assert_eq!(
+            on_mouse_move(&t, 211, 150, false, true, false),
+            Action::HideWidget
+        );
         // Ctrl wins over Alt when both are held.
         assert_eq!(on_mouse_move(&t, 211, 150, true, true, false), Action::None);
     }
@@ -315,13 +371,25 @@ mod tests {
     fn hold_key_enters_area() {
         let t = tracking();
         // Holding Ctrl, inside area -> overlay active (keeps tracking).
-        assert_eq!(on_mouse_move(&t, 350, 100, true, false, false), Action::ActivateOverlay);
+        assert_eq!(
+            on_mouse_move(&t, 350, 100, true, false, false),
+            Action::ActivateOverlay
+        );
         // Holding Ctrl outside area, not interactable -> nothing.
-        assert_eq!(on_mouse_move(&t, 500, 500, true, false, false), Action::None);
+        assert_eq!(
+            on_mouse_move(&t, 500, 500, true, false, false),
+            Action::None
+        );
         // Interactable and inside (no modifier) -> stays active.
-        assert_eq!(on_mouse_move(&t, 350, 100, false, false, true), Action::ActivateOverlay);
+        assert_eq!(
+            on_mouse_move(&t, 350, 100, false, false, true),
+            Action::ActivateOverlay
+        );
         // Interactable and leaves -> game active.
-        assert_eq!(on_mouse_move(&t, 500, 500, false, false, true), Action::StopAndActivateGame);
+        assert_eq!(
+            on_mouse_move(&t, 500, 500, false, false, true),
+            Action::StopAndActivateGame
+        );
     }
 
     #[test]

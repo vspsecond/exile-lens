@@ -20,11 +20,24 @@ use tokio::sync::{broadcast, watch};
 
 #[derive(Debug, Clone)]
 pub enum GameWindowEvent {
-    Attach { game: Game, has_access: Option<bool>, bounds: Rect },
-    Focus { game: Game },
-    Blur { game: Game },
-    Detach { game: Game },
-    MoveResize { game: Game, bounds: Rect },
+    Attach {
+        game: Game,
+        has_access: Option<bool>,
+        bounds: Rect,
+    },
+    Focus {
+        game: Game,
+    },
+    Blur {
+        game: Game,
+    },
+    Detach {
+        game: Game,
+    },
+    MoveResize {
+        game: Game,
+        bounds: Rect,
+    },
 }
 
 impl GameWindowEvent {
@@ -109,7 +122,11 @@ impl GameTracker {
 
     /// From `HostConfig.windowTitle`. An empty title keeps the default title.
     pub fn set_title(&self, game: Game, title: &str) {
-        let title = if title.is_empty() { game.default_window_title() } else { title };
+        let title = if title.is_empty() {
+            game.default_window_title()
+        } else {
+            title
+        };
         let changed = {
             let mut targets = self.inner.targets.lock();
             let t = &mut targets[idx(game)];
@@ -174,7 +191,12 @@ struct CheckOutcome {
     check_title: bool,
 }
 
-fn check_window(target_hwnd: isize, is_focused: bool, is_destroyed: bool, hwnd: isize) -> CheckOutcome {
+fn check_window(
+    target_hwnd: isize,
+    is_focused: bool,
+    is_destroyed: bool,
+    hwnd: isize,
+) -> CheckOutcome {
     let mut out = CheckOutcome::default();
     if target_hwnd != 0 {
         if target_hwnd != hwnd {
@@ -203,16 +225,16 @@ mod win {
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4};
-    use windows::Win32::UI::HiDpi::{
-        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-    };
     use windows::Win32::UI::Accessibility::{
         AccessibleObjectFromEvent, IAccessible, SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK,
     };
+    use windows::Win32::UI::HiDpi::{
+        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, GetClientRect, GetForegroundWindow, GetMessageW,
-        GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow,
-        PostMessageW, PostThreadMessageW, RegisterWindowMessageW, SetForegroundWindow, SetTimer,
+        DispatchMessageW, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowTextLengthW,
+        GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, PostMessageW,
+        PostThreadMessageW, RegisterWindowMessageW, SetForegroundWindow, SetTimer,
         TranslateMessage, CHILDID_SELF, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
         EVENT_OBJECT_NAMECHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, MSG,
         OBJID_WINDOW, STATE_SYSTEM_FOCUSED, WINEVENT_OUTOFCONTEXT, WM_APP,
@@ -223,7 +245,12 @@ mod win {
 
     #[derive(Debug, Clone, Copy)]
     enum Ev {
-        WinEvent { event: u32, hwnd: isize, id_object: i32, id_child: i32 },
+        WinEvent {
+            event: u32,
+            hwnd: isize,
+            id_object: i32,
+            id_child: i32,
+        },
         Timer,
         Recheck,
     }
@@ -302,7 +329,12 @@ mod win {
         _thread: u32,
         _time: u32,
     ) {
-        dispatch(Ev::WinEvent { event, hwnd: hwnd.0 as isize, id_object, id_child });
+        dispatch(Ev::WinEvent {
+            event,
+            hwnd: hwnd.0 as isize,
+            id_object,
+            id_child,
+        });
     }
 
     unsafe extern "system" fn timer_proc(_hwnd: HWND, _msg: u32, _id: usize, _time: u32) {
@@ -391,11 +423,19 @@ mod win {
         unsafe {
             let mut rect = RECT::default();
             GetClientRect(h(hwnd), &mut rect).ok()?;
-            let mut pt = POINT { x: rect.left, y: rect.top };
+            let mut pt = POINT {
+                x: rect.left,
+                y: rect.top,
+            };
             if !ClientToScreen(h(hwnd), &mut pt).as_bool() {
                 return None;
             }
-            Some(Rect { x: pt.x, y: pt.y, width: rect.right, height: rect.bottom })
+            Some(Rect {
+                x: pt.x,
+                y: pt.y,
+                width: rect.right,
+                height: rect.bottom,
+            })
         }
     }
 
@@ -448,7 +488,12 @@ mod win {
                     let fg = self.foreground_window;
                     self.handle_new_foreground(fg);
                 }
-                Ev::WinEvent { event, hwnd, id_object, id_child } => {
+                Ev::WinEvent {
+                    event,
+                    hwnd,
+                    id_object,
+                    id_child,
+                } => {
                     let is_self = id_object == OBJID_WINDOW.0 && id_child == CHILDID_SELF as i32;
                     match event {
                         u32::MAX => self.handle_new_foreground(hwnd),
@@ -497,7 +542,10 @@ mod win {
 
         unsafe fn handle_new_foreground(&mut self, hwnd: isize) {
             #[cfg(debug_assertions)]
-            eprintln!("[game_window] foreground {hwnd:#x} title={:?}", get_title(hwnd));
+            eprintln!(
+                "[game_window] foreground {hwnd:#x} title={:?}",
+                get_title(hwnd)
+            );
             self.foreground_window = hwnd;
             if let Some(hook) = self.fg_namechange_hook.take() {
                 let _ = UnhookWinEvent(hook);
@@ -564,7 +612,10 @@ mod win {
 
         fn unhook_target(&mut self, game: Game) {
             let t = &mut self.targets[idx(game)];
-            for hook in [t.location_hook.take(), t.destroy_hook.take()].into_iter().flatten() {
+            for hook in [t.location_hook.take(), t.destroy_hook.take()]
+                .into_iter()
+                .flatten()
+            {
                 let _ = unsafe { UnhookWinEvent(hook) };
             }
         }
@@ -637,7 +688,11 @@ mod win {
             if let Some(bounds) = get_content_bounds(hwnd) {
                 self.targets[i].is_focused = true;
                 self.sync_shared(game, Some(bounds));
-                self.emit(GameWindowEvent::Attach { game, has_access: Some(has_access), bounds });
+                self.emit(GameWindowEvent::Attach {
+                    game,
+                    has_access: Some(has_access),
+                    bounds,
+                });
                 self.emit(GameWindowEvent::Focus { game });
             } else {
                 // something went wrong, did the target window die right after becoming active?
@@ -667,27 +722,48 @@ mod tests {
         // Not attached: only title check.
         assert_eq!(
             check_window(0, false, false, 5),
-            CheckOutcome { check_title: true, ..Default::default() }
+            CheckOutcome {
+                check_title: true,
+                ..Default::default()
+            }
         );
         // Same window, not focused -> focus, no title check.
-        assert_eq!(check_window(5, false, false, 5), CheckOutcome { focus: true, ..Default::default() });
+        assert_eq!(
+            check_window(5, false, false, 5),
+            CheckOutcome {
+                focus: true,
+                ..Default::default()
+            }
+        );
         // Same window, already focused -> nothing.
         assert_eq!(check_window(5, true, false, 5), CheckOutcome::default());
         // Other window while focused -> blur, then title check.
         assert_eq!(
             check_window(5, true, false, 7),
-            CheckOutcome { blur: true, check_title: true, ..Default::default() }
+            CheckOutcome {
+                blur: true,
+                check_title: true,
+                ..Default::default()
+            }
         );
         // Destroyed -> blur + detach.
         assert_eq!(
             check_window(5, true, true, 0),
-            CheckOutcome { blur: true, detach: true, check_title: true, ..Default::default() }
+            CheckOutcome {
+                blur: true,
+                detach: true,
+                check_title: true,
+                ..Default::default()
+            }
         );
     }
 
     #[test]
     fn event_game() {
-        let e = GameWindowEvent::MoveResize { game: Game::Poe2, bounds: Rect::default() };
+        let e = GameWindowEvent::MoveResize {
+            game: Game::Poe2,
+            bounds: Rect::default(),
+        };
         assert_eq!(e.game(), Game::Poe2);
     }
 }

@@ -61,7 +61,11 @@ enum Op {
     FocusGame,
     /// `updateOverlayBounds()` right now.
     UpdateBounds,
-    FocusChange { game: bool, overlay: bool, using_hotkey: bool },
+    FocusChange {
+        game: bool,
+        overlay: bool,
+        using_hotkey: bool,
+    },
     OverlayAttached,
     NoAccessDialog,
     /// `GameWindow.isActive` changed.
@@ -299,7 +303,11 @@ impl Machine {
             if self.has_window {
                 ops.push(Op::IgnoreMouse(true));
             }
-            ops.push(Op::FocusChange { game: false, overlay: false, using_hotkey: false });
+            ops.push(Op::FocusChange {
+                game: false,
+                overlay: false,
+                using_hotkey: false,
+            });
         }
         if self.has_window && self.visible {
             self.hide(ops);
@@ -347,7 +355,11 @@ enum ThrottleAction {
 
 impl Throttle {
     fn new(interval: Duration) -> Self {
-        Self { interval, last: None, timer: None }
+        Self {
+            interval,
+            last: None,
+            timer: None,
+        }
     }
 
     fn hit(&mut self, now: Instant) -> ThrottleAction {
@@ -425,7 +437,9 @@ pub struct GameOverlay {
 /// Without this, keys typed into the overlay reached nobody (Esc did nothing).
 fn focus_webview_content<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
     use tauri::Manager;
-    let Some(window) = app.get_webview_window(label) else { return };
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
     let _ = window.with_webview(|wv| {
         #[cfg(windows)]
         unsafe {
@@ -478,7 +492,8 @@ impl GameOverlay {
         let foreground = tracker.subscribe_foreground();
         let task = this.clone();
         tauri::async_runtime::spawn(async move {
-            task.run(game_events, server_events, input, foreground).await;
+            task.run(game_events, server_events, input, foreground)
+                .await;
         });
         this
     }
@@ -516,12 +531,20 @@ impl GameOverlay {
     fn exec(&self, m: &Machine, op: Op) {
         let hwnd = *self.hwnd.lock();
         if !matches!(op, Op::UpdateBounds) {
-            log::info!("[{}] op {op:?} (interactable={})", self.game.id(), m.is_interactable);
+            log::info!(
+                "[{}] op {op:?} (interactable={})",
+                self.game.id(),
+                m.is_interactable
+            );
         }
         let log_focus = matches!(op, Op::FocusOverlay | Op::FocusGame);
         self.exec_op(m, op, hwnd);
         if log_focus {
-            log::info!("[{}]   -> foreground now {}", self.game.id(), native::describe(native::foreground()));
+            log::info!(
+                "[{}]   -> foreground now {}",
+                self.game.id(),
+                native::describe(native::foreground())
+            );
         }
     }
 
@@ -574,9 +597,10 @@ impl GameOverlay {
                 *self.hwnd.lock() = hwnd;
                 self.machine.lock().has_window = true;
             }
-            Err(err) => self
-                .logger
-                .write(&format!("error [Overlay] failed to create the {} overlay window: {err}", self.game.id())),
+            Err(err) => self.logger.write(&format!(
+                "error [Overlay] failed to create the {} overlay window: {err}",
+                self.game.id()
+            )),
         }
     }
 
@@ -585,7 +609,9 @@ impl GameOverlay {
             log::info!("[{}] game window: {ev:?}", self.game.id());
         }
         match ev {
-            GameWindowEvent::Attach { has_access, bounds, .. } => {
+            GameWindowEvent::Attach {
+                has_access, bounds, ..
+            } => {
                 self.ensure_window();
                 throttle.reset(Instant::now());
                 self.with_machine(|m, ops| m.on_attach(has_access, bounds, ops));
@@ -623,11 +649,21 @@ impl GameOverlay {
     }
 
     fn handle_input(&self, ev: InputEvent) {
-        let InputEvent::KeyDown { vk, ctrl, alt, shift } = ev else { return };
+        let InputEvent::KeyDown {
+            vk,
+            ctrl,
+            alt,
+            shift,
+        } = ev
+        else {
+            return;
+        };
         #[cfg(debug_assertions)]
         log::info!("[{}] (debug) key down vk={vk:#x}", self.game.id());
         let Some(hwnd) = self.hwnd() else { return };
-        let Some(key) = crate::keys::vk_to_key(vk) else { return };
+        let Some(key) = crate::keys::vk_to_key(vk) else {
+            return;
+        };
         let code = format_extra_command(key, ctrl, shift, alt);
         // Only keys typed into the overlay itself (never other apps' keys).
         let foreground = native::is_foreground(hwnd);
@@ -656,9 +692,18 @@ impl GameOverlay {
 
         // The tracker starts before this task subscribes: if the game was
         // already attached (e.g. it was in front when the app started), replay it.
-        if let (Some(_), Some(bounds)) = (self.tracker.hwnd(self.game), self.tracker.bounds(self.game)) {
+        if let (Some(_), Some(bounds)) =
+            (self.tracker.hwnd(self.game), self.tracker.bounds(self.game))
+        {
             let game = self.game;
-            self.handle_game_event(GameWindowEvent::Attach { game, has_access: None, bounds }, &mut throttle);
+            self.handle_game_event(
+                GameWindowEvent::Attach {
+                    game,
+                    has_access: None,
+                    bounds,
+                },
+                &mut throttle,
+            );
             if self.tracker.is_focused(game) {
                 self.handle_game_event(GameWindowEvent::Focus { game }, &mut throttle);
             } else {
@@ -945,7 +990,8 @@ mod native {
             return;
         }
         // Physical coordinates even on a thread that isn't per-monitor aware.
-        let prev = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        let prev =
+            unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         for _ in 0..2 {
             let _ = unsafe {
                 SetWindowPos(
@@ -1002,9 +1048,15 @@ mod native {
     pub fn ensure_user_agent<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
         use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings2;
         let res = window.with_webview(|pw| unsafe {
-            let Ok(core) = pw.controller().CoreWebView2() else { return };
-            let Ok(settings) = core.Settings() else { return };
-            let Ok(settings) = settings.cast::<ICoreWebView2Settings2>() else { return };
+            let Ok(core) = pw.controller().CoreWebView2() else {
+                return;
+            };
+            let Ok(settings) = core.Settings() else {
+                return;
+            };
+            let Ok(settings) = settings.cast::<ICoreWebView2Settings2>() else {
+                return;
+            };
             let mut ua = PWSTR::null();
             if settings.UserAgent(&mut ua).is_err() {
                 return;
@@ -1069,7 +1121,12 @@ mod tests {
         ops
     }
 
-    const B: Rect = Rect { x: 10, y: 20, width: 1920, height: 1080 };
+    const B: Rect = Rect {
+        x: 10,
+        y: 20,
+        width: 1920,
+        height: 1080,
+    };
 
     fn attached() -> Machine {
         let mut m = machine();
@@ -1095,15 +1152,33 @@ mod tests {
 
     #[test]
     fn key_formatting_matches_handle_extra_commands() {
-        assert_eq!(format_extra_command("Escape", false, false, false), "Escape");
+        assert_eq!(
+            format_extra_command("Escape", false, false, false),
+            "Escape"
+        );
         assert_eq!(format_extra_command("W", true, false, false), "Ctrl + W");
-        assert_eq!(format_extra_command("Space", false, true, false), "Shift + Space");
-        assert_eq!(format_extra_command("D", false, true, true), "Shift + Alt + D");
-        assert_eq!(format_extra_command("D", true, true, false), "Ctrl + Shift + D");
-        assert_eq!(format_extra_command("D", true, false, true), "Ctrl + Alt + D");
+        assert_eq!(
+            format_extra_command("Space", false, true, false),
+            "Shift + Space"
+        );
+        assert_eq!(
+            format_extra_command("D", false, true, true),
+            "Shift + Alt + D"
+        );
+        assert_eq!(
+            format_extra_command("D", true, true, false),
+            "Ctrl + Shift + D"
+        );
+        assert_eq!(
+            format_extra_command("D", true, false, true),
+            "Ctrl + Alt + D"
+        );
         assert_eq!(format_extra_command("1", false, false, true), "Alt + 1");
         // All three: the first branch (Shift + Alt) wins, like the TS.
-        assert_eq!(format_extra_command("D", true, true, true), "Shift + Alt + D");
+        assert_eq!(
+            format_extra_command("D", true, true, true),
+            "Shift + Alt + D"
+        );
     }
 
     #[test]
@@ -1112,7 +1187,12 @@ mod tests {
         let ops = run(&mut m, |m, o| m.on_attach(Some(true), B, o));
         assert_eq!(
             ops,
-            vec![Op::IgnoreMouse(true), Op::ShowInactive, Op::UpdateBounds, Op::OverlayAttached]
+            vec![
+                Op::IgnoreMouse(true),
+                Op::ShowInactive,
+                Op::UpdateBounds,
+                Op::OverlayAttached
+            ]
         );
         assert_eq!(m.target_bounds, B);
         let ops = run(&mut m, |m, o| m.on_focus(o));
@@ -1121,7 +1201,11 @@ mod tests {
             vec![
                 Op::IgnoreMouse(true),
                 Op::GameActive(true),
-                Op::FocusChange { game: true, overlay: false, using_hotkey: false }
+                Op::FocusChange {
+                    game: true,
+                    overlay: false,
+                    using_hotkey: false
+                }
             ]
         );
         assert!(m.game_active);
@@ -1145,7 +1229,11 @@ mod tests {
                 Op::IgnoreMouse(false),
                 Op::FocusOverlay,
                 Op::GameActive(false),
-                Op::FocusChange { game: false, overlay: true, using_hotkey: true }
+                Op::FocusChange {
+                    game: false,
+                    overlay: true,
+                    using_hotkey: true
+                }
             ]
         );
         assert!(m.is_interactable);
@@ -1164,7 +1252,11 @@ mod tests {
                 Op::IgnoreMouse(true),
                 Op::FocusGame,
                 Op::GameActive(true),
-                Op::FocusChange { game: true, overlay: false, using_hotkey: true }
+                Op::FocusChange {
+                    game: true,
+                    overlay: false,
+                    using_hotkey: true
+                }
             ]
         );
         assert!(!m.is_interactable);
@@ -1201,7 +1293,11 @@ mod tests {
             vec![
                 Op::Hide,
                 Op::GameActive(false),
-                Op::FocusChange { game: false, overlay: false, using_hotkey: false }
+                Op::FocusChange {
+                    game: false,
+                    overlay: false,
+                    using_hotkey: false
+                }
             ]
         );
         assert!(!m.visible);
@@ -1239,7 +1335,11 @@ mod tests {
             vec![
                 Op::IgnoreMouse(true),
                 Op::GameActive(true),
-                Op::FocusChange { game: true, overlay: false, using_hotkey: false }
+                Op::FocusChange {
+                    game: true,
+                    overlay: false,
+                    using_hotkey: false
+                }
             ]
         );
         assert!(!m.is_interactable);

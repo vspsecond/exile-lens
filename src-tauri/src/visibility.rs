@@ -28,7 +28,10 @@ struct VisState {
 
 impl VisState {
     fn new() -> Self {
-        Self { is_overlay_visible: true, timer: None }
+        Self {
+            is_overlay_visible: true,
+            timer: None,
+        }
     }
 
     /// Returns `Some(isVisible)` when an event must be sent.
@@ -49,7 +52,13 @@ impl VisState {
         if !self.is_overlay_visible || self.timer.is_some() {
             return;
         }
-        self.timer = Some(now + if is_interactable { DELAY_INTERACTABLE } else { DELAY_DEFAULT });
+        self.timer = Some(
+            now + if is_interactable {
+                DELAY_INTERACTABLE
+            } else {
+                DELAY_DEFAULT
+            },
+        );
     }
 
     /// The hide timer fired.
@@ -69,7 +78,12 @@ enum Reaction {
 
 fn classify(e: &InputEvent) -> Reaction {
     match *e {
-        InputEvent::KeyDown { vk, ctrl, alt, shift } => {
+        InputEvent::KeyDown {
+            vk,
+            ctrl,
+            alt,
+            shift,
+        } => {
             if alt && !shift && !ctrl && vk == VK_ALT {
                 Reaction::Invisible
             } else {
@@ -96,7 +110,10 @@ pub fn start(
         let send = |is_visible: bool| {
             server.send_event(
                 Target::Broadcast,
-                IpcEvent::new("MAIN->OVERLAY::visibility", serde_json::json!({ "isVisible": is_visible })),
+                IpcEvent::new(
+                    "MAIN->OVERLAY::visibility",
+                    serde_json::json!({ "isVisible": is_visible }),
+                ),
             );
         };
         let mut st = VisState::new();
@@ -135,26 +152,63 @@ mod tests {
     use super::*;
 
     fn kd(vk: u16, ctrl: bool, alt: bool, shift: bool) -> InputEvent {
-        InputEvent::KeyDown { vk, ctrl, alt, shift }
+        InputEvent::KeyDown {
+            vk,
+            ctrl,
+            alt,
+            shift,
+        }
     }
 
     #[test]
     fn classify_events() {
-        assert_eq!(classify(&kd(VK_ALT, false, true, false)), Reaction::Invisible);
+        assert_eq!(
+            classify(&kd(VK_ALT, false, true, false)),
+            Reaction::Invisible
+        );
         assert_eq!(classify(&kd(VK_ALT, true, true, false)), Reaction::Visible);
         assert_eq!(classify(&kd(VK_ALT, false, true, true)), Reaction::Visible);
         assert_eq!(classify(&kd(0x44, false, true, false)), Reaction::Visible);
         assert_eq!(
-            classify(&InputEvent::KeyUp { vk: VK_ALT, ctrl: false, alt: false, shift: false }),
+            classify(&InputEvent::KeyUp {
+                vk: VK_ALT,
+                ctrl: false,
+                alt: false,
+                shift: false
+            }),
             Reaction::Visible
         );
         assert_eq!(
-            classify(&InputEvent::KeyUp { vk: 0x44, ctrl: false, alt: true, shift: false }),
+            classify(&InputEvent::KeyUp {
+                vk: 0x44,
+                ctrl: false,
+                alt: true,
+                shift: false
+            }),
             Reaction::None
         );
-        assert_eq!(classify(&InputEvent::MouseMove { x: 0, y: 0, ctrl: false, alt: true }), Reaction::None);
-        assert_eq!(classify(&InputEvent::MouseMove { x: 0, y: 0, ctrl: false, alt: false }), Reaction::Visible);
-        assert_eq!(classify(&InputEvent::MouseDown { x: 0, y: 0 }), Reaction::None);
+        assert_eq!(
+            classify(&InputEvent::MouseMove {
+                x: 0,
+                y: 0,
+                ctrl: false,
+                alt: true
+            }),
+            Reaction::None
+        );
+        assert_eq!(
+            classify(&InputEvent::MouseMove {
+                x: 0,
+                y: 0,
+                ctrl: false,
+                alt: false
+            }),
+            Reaction::Visible
+        );
+        assert_eq!(
+            classify(&InputEvent::MouseDown { x: 0, y: 0 }),
+            Reaction::None
+        );
     }
 
     #[test]
