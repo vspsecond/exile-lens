@@ -19,7 +19,7 @@ case "$branch" in ""|main|lite) echo "Run this on a work branch, not '$branch'."
 git fetch --quiet origin
 if ! git merge-base --is-ancestor "origin/$base" HEAD; then
   echo "origin/$base moved on. Rebase, push and let CI run again:" >&2
-  echo "  git rebase origin/$base && git push --force-with-lease && bash $0" >&2
+  echo "  git rebase origin/$base && git submodule update && git push --force-with-lease && bash $0" >&2
   exit 1
 fi
 [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$branch" 2>/dev/null)" ] ||
@@ -42,8 +42,16 @@ for attempt in 1 2 3 4 5; do
   sleep 15
 done
 
+# The default branch may have moved while CI ran (e.g. the bump-frontends bot).
+git fetch --quiet origin
+if ! git merge-base --is-ancestor "origin/$base" HEAD; then
+  echo "origin/$base moved on while CI ran ($(git log -1 --format='%h %s' "origin/$base"))." >&2
+  echo "  git rebase origin/$base && git submodule update && git push --force-with-lease && bash $0" >&2
+  exit 1
+fi
 git push --quiet origin "HEAD:refs/heads/$base"
 git switch --quiet "$base"
+git submodule update --quiet 2>/dev/null || true
 git pull --quiet --ff-only origin "$base"
 git push --quiet origin --delete "$branch" 2>/dev/null || true
 git branch --quiet -D "$branch"
