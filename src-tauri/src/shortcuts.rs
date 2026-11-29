@@ -338,6 +338,10 @@ impl Inner {
                 }),
             ),
         );
+        if target == "price-check" {
+            // Esc in the game closes it, also after a click back into the game.
+            self.area_tracker.price_check_shown();
+        }
         if focus_overlay && self.overlay.was_used_recently() {
             self.overlay.assert_overlay_active();
         }

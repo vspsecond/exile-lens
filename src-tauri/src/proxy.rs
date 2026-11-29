@@ -209,6 +209,7 @@ impl Proxy {
             Err(status) => return status.into_response(),
         };
         let host = url.host_str().unwrap_or_default().to_string();
+        let path_for_log = url.path().to_string();
 
         let (parts, body) = req.into_parts();
 
@@ -257,7 +258,15 @@ impl Proxy {
         }
         upstream = upstream.headers(headers);
 
-        let res = match upstream.send().await {
+        let started = std::time::Instant::now();
+        log::info!("[proxy] -> {} {host}{path_for_log}", parts.method);
+        let res = upstream.send().await;
+        log::info!(
+            "[proxy] <- {host}{path_for_log}: {} after {} ms",
+            res.as_ref().map(|r| r.status().as_u16().to_string()).unwrap_or_else(|e| e.to_string()),
+            started.elapsed().as_millis()
+        );
+        let res = match res {
             Ok(res) => res,
             Err(err) => {
                 if too_large.load(Ordering::Relaxed) {
@@ -278,17 +287,40 @@ impl Proxy {
         if let Some(out) = response.headers_mut() {
             copy_response_headers(res.headers(), out);
         }
-        let logger = self.logger.clone();
-        let body = res.bytes_stream().map(move |chunk| {
-            if let Err(err) = &chunk {
-                logger.write(&format!("error [cors-proxy] {} ({host})", error_chain(err)));
+        // Read the whole (small) body before answering. A streamed body was
+        // only delivered to the WebView when something else woke the app
+        // (price checks hung until a click or key press).
+        let body = match read_body_limited(res, MAX_RESPONSE_BODY).await {
+            Ok(body) => body,
+            Err(err) => {
+                self.logger.write(&format!("error [cors-proxy] {err} ({host})"));
+                return StatusCode::BAD_GATEWAY.into_response();
             }
-            chunk
-        });
+        };
+        log::info!("[proxy] body {host}{path_for_log}: {} bytes after {} ms", body.len(), started.elapsed().as_millis());
         response
-            .body(Body::from_stream(body))
+            .body(Body::from(body))
             .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
     }
+}
+
+/// Largest upstream answer passed on (poe.ninja's dense overview is ~5 MB).
+pub const MAX_RESPONSE_BODY: usize = 64 * 1024 * 1024;
+
+async fn read_body_limited(res: reqwest::Response, limit: usize) -> Result<axum::body::Bytes, String> {
+    if res.content_length().is_some_and(|n| n as usize > limit) {
+        return Err("response too large".into());
+    }
+    let mut buf = Vec::new();
+    let mut stream = res.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| error_chain(&e))?;
+        if buf.len() + chunk.len() > limit {
+            return Err("response too large".into());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(buf.into())
 }
 
 fn copy_response_headers(from: &HeaderMap, to: &mut HeaderMap) {

@@ -415,7 +415,28 @@ pub struct GameOverlay {
     hwnd: Mutex<isize>,
     ignore_mouse: Mutex<Option<bool>>,
     create_window: Creator,
+    /// Give keyboard focus to the page inside the overlay.
+    focus_webview: Box<dyn Fn() + Send + Sync>,
     game_active_tx: watch::Sender<bool>,
+}
+
+/// After the overlay window becomes the foreground window, keyboard focus is
+/// still nowhere: move it into the WebView (what Tauri's `set_focus` does).
+/// Without this, keys typed into the overlay reached nobody (Esc did nothing).
+fn focus_webview_content<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    use tauri::Manager;
+    let Some(window) = app.get_webview_window(label) else { return };
+    let _ = window.with_webview(|wv| {
+        #[cfg(windows)]
+        unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC;
+            if let Err(err) = wv.controller().MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) {
+                log::warn!("[overlay] MoveFocus failed: {err}");
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = wv;
+    });
 }
 
 // Note: do not pause WebView rendering (`ICoreWebView2Controller::put_IsVisible`)
@@ -434,6 +455,10 @@ impl GameOverlay {
     ) -> Arc<Self> {
         let url = server.app_url();
         let origin = format!("http://127.0.0.1:{}", server.port);
+        let focus_app = app.clone();
+        let focus_label = format!("overlay-{}", game.id());
+        let focus_webview: Box<dyn Fn() + Send + Sync> =
+            Box::new(move || focus_webview_content(&focus_app, &focus_label));
         let create_window: Creator =
             Box::new(move || create_overlay_window(&app, game, &url, &origin));
         let (game_active_tx, _) = watch::channel(false);
@@ -446,6 +471,7 @@ impl GameOverlay {
             hwnd: Mutex::new(0),
             ignore_mouse: Mutex::new(None),
             create_window,
+            focus_webview,
             game_active_tx,
         });
         let server_events = server.subscribe();
@@ -510,7 +536,10 @@ impl GameOverlay {
                     *cur = Some(ignore);
                 }
             }
-            Op::FocusOverlay => native::force_foreground(hwnd),
+            Op::FocusOverlay => {
+                native::force_foreground(hwnd);
+                (self.focus_webview)();
+            }
             Op::FocusGame => self.tracker.focus_game(self.game),
             Op::UpdateBounds => native::set_bounds(hwnd, m.target_bounds),
             Op::FocusChange { game, overlay, using_hotkey } => self.server.send_event(
@@ -595,6 +624,8 @@ impl GameOverlay {
 
     fn handle_input(&self, ev: InputEvent) {
         let InputEvent::KeyDown { vk, ctrl, alt, shift } = ev else { return };
+        #[cfg(debug_assertions)]
+        log::info!("[{}] (debug) key down vk={vk:#x}", self.game.id());
         let Some(hwnd) = self.hwnd() else { return };
         let Some(key) = crate::keys::vk_to_key(vk) else { return };
         let code = format_extra_command(key, ctrl, shift, alt);
@@ -781,7 +812,6 @@ mod native {
     use windows::Win32::UI::HiDpi::{
         SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     use windows::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetWindowLongPtrW, MessageBoxW, SetForegroundWindow,
         SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, MB_ICONERROR, MB_OK,
@@ -884,12 +914,25 @@ mod native {
         if hwnd == 0 {
             return;
         }
+        use windows::Win32::UI::WindowsAndMessaging::SWP_FRAMECHANGED;
         unsafe {
             let style = GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE);
             let bits = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
             let new = if ignore { style | bits } else { style & !bits };
             if new != style {
                 SetWindowLongPtrW(h(hwnd), GWL_EXSTYLE, new);
+                // Re-apply the frame like tao's `apply_diff`; without it the
+                // WebView content isn't redrawn after WS_EX_LAYERED changes
+                // (the price check stayed frozen until the next change).
+                let _ = SetWindowPos(
+                    h(hwnd),
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
             }
         }
     }
@@ -921,28 +964,19 @@ mod native {
         }
     }
 
-    fn modifiers_held() -> bool {
-        // Shift, Ctrl, LWin, RWin
-        [0x10, 0x11, 0x5B, 0x5C].iter().any(|&vk| unsafe { GetAsyncKeyState(vk) } < 0)
-    }
-
     /// `BrowserWindow.focus()`.
     pub fn force_foreground(hwnd: isize) {
         if hwnd == 0 || is_foreground(hwnd) {
             return;
         }
-        unsafe {
-            if SetForegroundWindow(h(hwnd)).as_bool() && is_foreground(hwnd) {
-                return;
-            }
-            // Foreground lock: an Alt tap unlocks SetForegroundWindow (same
-            // hack as tao's `force_window_active`). Skipped while Shift/Ctrl/Win
-            // are held so it can't form a system shortcut (Alt+Shift switches
-            // the keyboard layout).
-            if !modifiers_held() {
-                crate::input::tap_alt_unobserved();
-                let _ = SetForegroundWindow(h(hwnd));
-            }
+        // Our process just received the hotkey, so Windows lets it take the
+        // foreground; activation completes asynchronously, so trust the return
+        // value instead of re-checking GetForegroundWindow right away.
+        // No Alt-tap fallback: an injected Alt put the overlay into menu-key
+        // mode (price check stalled until a click, Esc swallowed, Win key
+        // misbehaving) and can interfere with other apps.
+        if !unsafe { SetForegroundWindow(h(hwnd)) }.as_bool() {
+            log::info!("[overlay] SetForegroundWindow refused (foreground lock)");
         }
     }
 

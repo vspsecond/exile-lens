@@ -183,6 +183,20 @@ impl AreaTracker {
                 overlay.is_game_active(),
                 ctrl || alt || shift,
             );
+            if !(ctrl || alt || shift) && self.escape_hwnd.lock().is_some() {
+                if overlay.is_interactable() {
+                    // The overlay itself handles this Esc (back to the game,
+                    // which hides the price check): just stop holding Esc.
+                    self.remove_listeners();
+                    return;
+                }
+                if overlay.is_game_active() {
+                    // Esc in the game closes the open price check (the hook
+                    // keeps that key press away from the game).
+                    self.close_widget(server);
+                    return;
+                }
+            }
         }
         let action = {
             let guard = self.tracking.lock();
@@ -192,26 +206,12 @@ impl AreaTracker {
                     on_mouse_move(t, x, y, ctrl, alt, overlay.is_interactable())
                 }
                 InputEvent::MouseDown { x, y } => on_mouse_down(t, x, y),
-                // Escape in the game closes the price check (the hook keeps
-                // that key press away from the game).
-                InputEvent::KeyDown { vk: VK_ESCAPE, ctrl: false, alt: false, shift: false }
-                    if !overlay.is_interactable() && overlay.is_game_active() =>
-                {
-                    Action::HideWidget
-                }
                 _ => Action::None,
             }
         };
         match action {
             Action::None => {}
-            Action::HideWidget => {
-                log::info!("[{}] closing price check (Esc or mouse moved away)", self.game.id());
-                server.send_event(
-                    Target::Broadcast,
-                    IpcEvent::new("MAIN->OVERLAY::hide-exclusive-widget", serde_json::Value::Null),
-                );
-                self.remove_listeners();
-            }
+            Action::HideWidget => self.close_widget(server),
             Action::ActivateOverlay => overlay.assert_overlay_active(),
             Action::StopAndActivateOverlay => {
                 self.remove_listeners();
@@ -229,6 +229,21 @@ impl AreaTracker {
         if let Some(hwnd) = self.escape_hwnd.lock().take() {
             input::clear_escape_grab(hwnd);
         }
+    }
+
+    fn close_widget(&self, server: &ServerHandle) {
+        log::info!("[{}] closing price check (Esc or mouse moved away)", self.game.id());
+        server.send_event(
+            Target::Broadcast,
+            IpcEvent::new("MAIN->OVERLAY::hide-exclusive-widget", serde_json::Value::Null),
+        );
+        self.remove_listeners();
+    }
+
+    /// A price check was just shown (with or without overlay focus): from now
+    /// on Esc in the game closes it.
+    pub fn price_check_shown(&self) {
+        self.grab_escape();
     }
 
     fn grab_escape(&self) {

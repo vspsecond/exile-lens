@@ -63,6 +63,18 @@ pub fn start_hooks() -> broadcast::Sender<InputEvent> {
             let (tx, _) = broadcast::channel(1024);
             #[cfg(windows)]
             win::spawn_hook_thread();
+            #[cfg(all(windows, debug_assertions))]
+            std::thread::spawn(|| {
+                let mut last = 0;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let n = win::KB_CALLS.load(std::sync::atomic::Ordering::Relaxed);
+                    if n != last {
+                        log::info!("[input] (debug) keyboard hook calls: {n}");
+                        last = n;
+                    }
+                }
+            });
             tx
         })
         .clone()
@@ -101,13 +113,6 @@ pub fn cursor_pos() -> (i32, i32) {
     {
         (0, 0)
     }
-}
-
-/// Taps Alt with `IGNORED_INPUT_MARKER` (not reported by our hook). Used only as
-/// the last resort to unlock `SetForegroundWindow`.
-pub fn tap_alt_unobserved() {
-    #[cfg(windows)]
-    win::send_keys(&[(VK_ALT, true), (VK_ALT, false)], IGNORED_INPUT_MARKER);
 }
 
 const VK_SHIFT: Vk = 0x10;
@@ -310,7 +315,10 @@ mod win {
         ok
     }
 
+    pub static KB_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
     unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        KB_CALLS.fetch_add(1, Ordering::Relaxed);
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
             if kb.dwExtraInfo != IGNORED_INPUT_MARKER {
