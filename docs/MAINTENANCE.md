@@ -14,9 +14,10 @@ table: `CONVENTIONS.md`.
   requests" on (the sync PRs).
 - exile-lens → Settings → Actions → General → Access: "Accessible from
   repositories owned by the user" (the forks call its reusable workflows).
-- Forks: upstream's own workflows (`main.yml`, `pages.yml`, `test.yml`) are
-  disabled in the Actions tab; they stay in the tree so upstream merges do
-  not conflict.
+- Forks: upstream's own workflows (`main.yml`, `pages.yml`, `test.yml`) stay
+  in the tree so upstream merges do not conflict. They only trigger on
+  `master` (or, APT `pages.yml`, on docs changes), so GitHub has not even
+  registered them; if one shows up in the Actions tab, disable it there.
 - Free plan: rulesets and branch protection do not apply to private repos,
   so the rules are enforced by the pre-commit hook and the CI identity check.
 
