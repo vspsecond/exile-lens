@@ -20,7 +20,7 @@ BOT_TOKEN) before starting on the request.
 | grab updates from the original apps / new league / bring back a feature they have | `update-from-upstream` |
 | resolve an upstream merge or an "Upstream sync" PR | `upstream-sync` |
 | put new UI commits into the app | `bump-frontends` |
-| release or build a version | `release` |
+| finish work: branch, version, PR, merge, release (always, without being asked) | `merge-and-release` |
 | test overlay focus, Esc, hotkeys | `overlay-test` |
 | know the state of things | `repo-status` |
 

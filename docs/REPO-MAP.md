@@ -54,12 +54,14 @@ src-tauri/tests/   server and integration tests
 src-tauri/tauri.conf.json, tauri.release.conf.json, icons/ (source: icons/source/exile-lens.svg)
 static/            placeholder frontendDist
 scripts/build.ps1  full build → exile-lens-build
+scripts/changelog.sh  CHANGELOG entries → next SemVer version, release notes (used by release.yml)
 scripts/status.sh  state of all repos (runs at the start of every Claude session)
 scripts/setup-workspace.sh, scripts/set-bot-token.ps1
 scripts/test/      overlay-test.ps1 (+ cdp.mjs, netlog.mjs)
 docs/              ARCHITECTURE, DESIGN (Dark glass tokens), CONVENTIONS, MAINTENANCE, this map
+CHANGELOG.md       [Unreleased] entries decide the next version (see CONVENTIONS)
 .github/workflows/ ci, bump-frontends, deps, release, + reusable fork-ci, fork-sync, identity
-.claude/skills/    repo-status, update-all, make-change, upstream-sync, bump-frontends, release, overlay-test
+.claude/skills/    repo-status, make-change, update-from-upstream, merge-and-release, upstream-sync, bump-frontends, overlay-test
 ```
 
 App data on the user's PC: `%APPDATA%\com.vspsecond.exile-lens\` —
@@ -127,4 +129,4 @@ New items, bases, uniques, stats and translations arrive with the upstream
 merge: upstream regenerates `renderer/public/data/**` and the parser after a
 patch. Prices are live (trade API, poe.ninja) and need no update.
 Flow: upstream → daily `Upstream sync` (or `update-all` on request) → fork
-`lite` → `Bump frontends` → exile-lens `main` → release (`release` skill).
+`lite` → `Bump frontends` → exile-lens `main` → automatic release (`merge-and-release` skill, `release.yml`).

@@ -50,9 +50,56 @@ clone: it sets identity, hooks, line endings and remotes in every repo.
 - Fork-only changes that exist for Exile Lens start with `Exile Lens: `.
 - Upstream merges: `Merge upstream master (N commits)`.
 - Submodule bumps: `Bump frontends (poe1 <sha7>, poe2 <sha7>)`.
+- Release commits: `Release X.Y.Z` (made by `release.yml` only).
 - Commits made with Claude end with the `Co-Authored-By:` trailer.
-- Push straight to the default branch for small changes; use a branch and a
-  PR when CI must pass first or a change needs review.
+
+## Branches and pull requests
+
+- `main` (exile-lens) and `lite` (forks) only change through pull requests.
+  The pre-commit hook refuses direct commits there (merges are allowed;
+  `ALLOW_PROTECTED_COMMIT=1` for emergencies). Only automation (sync, bumps, release commits) and upstream merges
+  (`upstream-sync` skill, merge commits on `lite`) go to them directly.
+- Work branches start from the up-to-date default branch and are named by
+  kind: `feat/<slug>` (new or changed behaviour), `fix/<slug>` (bug fix),
+  `chore/<slug>` (docs, CI, skills, refactors, dependencies). One topic per
+  branch; use the same branch name in every repo the change touches.
+- PR title = the commit subject the change will have (plain sentence, see
+  Commits). Merge with **squash** once CI is green, then delete the branch:
+  `gh pr merge --squash --delete-branch`. Exception: PRs that carry upstream
+  history (`upstream-sync`) are merged with `--merge`, never squashed.
+- A change spanning a fork and exile-lens: merge the fork PR first, then
+  open the exile-lens PR with the submodule bump and the CHANGELOG entry.
+
+## Versions and releases (exile-lens)
+
+SemVer `MAJOR.MINOR.PATCH`, one version for the app, in
+`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`.
+Nobody edits it or tags by hand: it follows from `CHANGELOG.md`.
+
+Every PR that changes what the user gets adds an entry under
+`## [Unreleased]` with `bash scripts/changelog.sh add <Section> "<entry>"`.
+The section is the version decision:
+
+| Section | Use for | Release |
+|---|---|---|
+| `Breaking` | Settings or data reset/incompatible, a feature or game removed, a different install or update path | **major** (1.0.0 → 2.0.0) |
+| `Added` | New feature, widget, setting, hotkey, restored upstream feature, support for a new game mode | **minor** (1.2.0 → 1.3.0) |
+| `Changed` | Behaviour or design users will notice | **minor** |
+| `Fixed` | Bug fixes, crashes, wrong prices, performance | **patch** (1.2.3 → 1.2.4) |
+| `Updated` | New game data, items and fixes from the original apps; dependency updates users benefit from | **patch** |
+| (no entry) | Docs, CI, skills, tests, refactors with no visible change | no release |
+
+The highest section wins. Entries are one line, user's point of view,
+present tense ("Esc closes the price check").
+
+On every push to `main`, `release.yml` reads `[Unreleased]`: if it has
+entries it commits `Release X.Y.Z` (version bumped everywhere, entries moved
+under `## X.Y.Z - date`), then builds that commit, tags `vX.Y.Z` and
+publishes the GitHub release with the installer, the portable zip and the
+changelog section as notes. Upstream data reaching `main` through
+`bump-frontends` gets an `Updated` entry by itself, so it becomes a patch
+release the same day. `0.x` versions follow the same table; 1.0.0 comes with
+the first `Breaking` entry or when the user calls the app stable.
 
 ## Line endings
 
@@ -80,8 +127,7 @@ Open markers:
 
 - `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test`
   must pass (CI runs them on Windows).
-- Version lives in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`
-  (SemVer, both the same). Releases are tags `vX.Y.Z`.
+- Versions and releases: see above (never edit the version by hand).
 - Logs never contain item text, clipboard text or other user data.
 
 ## Automation (GitHub Actions)
@@ -93,7 +139,8 @@ Open markers:
 | After a fork push + daily 06:00 UTC | exile-lens, `bump-frontends.yml` | Move submodules to the forks' `lite` tips, commit, push |
 | Push / PR to `main` | exile-lens, `ci.yml` | rustfmt, clippy, tests, identity check (Windows) |
 | Mondays 04:00 UTC + manual | exile-lens, `deps.yml` | `cargo update`, test, commit if green |
-| Tag `v*` | exile-lens, `release.yml` | Build installer + portable zip, GitHub release |
+| Push to `main` | exile-lens, `release.yml` | CHANGELOG `[Unreleased]` has entries: commit `Release X.Y.Z`; untagged version: build, tag `vX.Y.Z`, publish installer + portable zip |
+| PR to `main` | exile-lens, `ci.yml` `changelog` | Warns when an app change has no CHANGELOG entry; prints the release it will make |
 
 The fork jobs are thin callers of the reusable workflows in
 `exile-lens/.github/workflows/fork-*.yml`: change those once and both forks
@@ -107,7 +154,8 @@ trigger CI like a normal push.
   workspace root through the junction). On request: `make-change` (anything
   new or changed), `update-from-upstream` (take the original apps' changes and
   adapt them, incl. porting `main/` to Rust), `repo-status`. Building blocks:
-  `upstream-sync`, `bump-frontends`, `release`, `overlay-test`.
+  `merge-and-release` (branch, CHANGELOG entry = version decision, PR,
+  squash merge, automatic release), `upstream-sync`, `bump-frontends`, `overlay-test`.
 - Every session starts with `scripts/status.sh` output (workspace
   SessionStart hook from `workspace/settings.json`); the workspace
   `CLAUDE.md` comes from `workspace/CLAUDE.md` and imports this file and

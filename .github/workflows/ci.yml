@@ -20,6 +20,24 @@ jobs:
   identity:
     uses: ./.github/workflows/identity.yml
 
+  # App changes need a CHANGELOG entry, or merging them releases nothing.
+  changelog:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE...$HEAD_SHA")
+          if echo "$changed" | grep -qE '^(src-tauri/|frontends/|static/)' && ! echo "$changed" | grep -qx CHANGELOG.md; then
+            echo "::warning::This PR changes the app but not CHANGELOG.md: merging it will not release. Add an entry (scripts/changelog.sh add <Section> \"...\") unless that is intended."
+          fi
+          echo "Release after merge: $(bash scripts/changelog.sh plan)"
+
   rust:
     # The core is Win32-only.
     runs-on: windows-latest

@@ -1,0 +1,21 @@
+# Changelog
+
+What changed in each Exile Lens release. Entries go under `[Unreleased]`;
+the section decides the next version (see `docs/CONVENTIONS.md`):
+`Breaking` → major, `Added` / `Changed` → minor, `Fixed` / `Updated` → patch.
+
+## [Unreleased]
+
+## 0.1.0 - 2026-11-29
+
+### Added
+- One app for Path of Exile 1 and 2: detects the focused game and shows its price check.
+- Rust (Tauri 2) core with the system WebView2 instead of two Electron apps.
+- Dark glass design for both UIs, new app icon.
+- Imports settings from PoE Trade Lite, Awakened PoE Trade and Exiled Exchange 2.
+
+### Fixed
+- Price check searches right away; no click on a stat or the overlay needed.
+- Esc, Ctrl+W and the overlay key close the price check and return to the game.
+- Other apps (Windows key, Alt+Tab) no longer open behind the game while the overlay is up.
+- PoE 2 tablets, jewels and localised clients price-check again.

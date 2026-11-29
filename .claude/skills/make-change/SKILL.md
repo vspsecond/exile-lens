@@ -7,7 +7,8 @@ description: Implement anything the user asks for Exile Lens (new feature, fix, 
 
 Map: `exile-lens/docs/REPO-MAP.md`. Rules: `exile-lens/docs/CONVENTIONS.md`.
 Lessons: `exile-lens/CLAUDE.md`. Start with `bash exile-lens/scripts/status.sh`:
-all clones clean and up to date (pull first if not).
+all clones clean and up to date (pull first if not). Then start a branch in each
+repo you will touch (`feat/`, `fix/` or `chore/<slug>`, `merge-and-release` step 1).
 
 ## 1. Decide where it goes
 
@@ -35,10 +36,14 @@ behaviour with `Host.isExileLens`.
 
 ## 3. Ship it
 
-1. Commit in each repo (convention: plain sentence; `Exile Lens: ` prefix for
-   fork changes that exist only for Exile Lens), push `lite` / `main`.
-2. Bump the submodules (`bump-frontends` skill) if a fork changed.
+1. Commit on the work branch in each repo (plain sentence; `Exile Lens: `
+   prefix for fork changes that exist only for Exile Lens).
+2. Add the CHANGELOG entry - its section is the version decision
+   (`merge-and-release` skill, step 2). Do this yourself; never ask the user
+   which version.
 3. `./scripts/build.ps1` → `exile-lens-build\` (installer + portable) so the
-   user can try it; offer a release (`release` skill).
-4. Tell the user what changed, where, how it was verified, and what to test
-   in game.
+   user can try it before merging.
+4. Land it with `merge-and-release`: PRs, CI, squash merge; the merge to
+   `main` publishes the release.
+5. Tell the user what changed, where, how it was verified, which version it
+   released as (link), and what to test in game.

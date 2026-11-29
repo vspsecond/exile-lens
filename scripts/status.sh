@@ -27,7 +27,7 @@ repo_line() { # <dir> <branch> [upstream branch]
   ahead=$(git -C "$dir" rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo "?")
   behind=$(git -C "$dir" rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo "?")
   line="  $name [$cur]: $dirty changed files, $ahead to push, $behind to pull"
-  [ "$cur" != "$branch" ] && line="$line  (expected branch $branch)"
+  [ "$cur" != "$branch" ] && line="$line  (work branch; default is $branch)"
   if [ -n "$up" ]; then
     local pending
     pending=$(git -C "$dir" rev-list --count "HEAD..upstream/$up" 2>/dev/null || echo "?")
@@ -37,6 +37,8 @@ repo_line() { # <dir> <branch> [upstream branch]
 }
 
 repo_line "$hub" main
+rel=$(git -C "$hub" describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "none yet")
+echo "  releases: last $rel, app version $(bash "$hub/scripts/changelog.sh" current), next from CHANGELOG: $(bash "$hub/scripts/changelog.sh" plan)"
 repo_line "$ws/awakened-poe-trade" lite master
 repo_line "$ws/exiled-exchange-2" lite master
 

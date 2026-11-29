@@ -68,6 +68,7 @@ Then in `src-tauri`: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`,
   exile-lens, push.
 - Build and test: `./scripts/build.ps1`; for focus/hotkey changes also the
   `overlay-test` skill.
-- Offer a release (`release` skill) so the update reaches the installed app.
+- Land it with `merge-and-release` (fork PRs, then the exile-lens PR with an
+  `Updated` entry, plus `Added` for restored features); the merge releases it.
 - Report to the user: what came from upstream (new items/league, fixes),
   what was ported to Rust, anything left out and why.

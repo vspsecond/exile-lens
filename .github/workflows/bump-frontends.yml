@@ -27,8 +27,24 @@ jobs:
         run: |
           git config user.name vspsecond
           git config user.email 362398084+vspsecond@users.noreply.github.com
+          old1=$(git -C frontends/poe1 rev-parse HEAD)
+          old2=$(git -C frontends/poe2 rev-parse HEAD)
           git submodule update --remote frontends/poe1 frontends/poe2
           if git diff --quiet; then echo "Frontends are up to date."; exit 0; fi
+          # Upstream merges bring new game data and fixes: note them in the
+          # changelog, which makes the push to main a patch release.
+          # (Our own UI changes get their entry from the change's own PR.)
+          note() { # <dir> <old> <game>
+            local n
+            n=$(git -C "$1" log --format=%s "$2..HEAD" |
+              sed -n 's/^Merge upstream [a-z]* (\([0-9]*\) commits)$/\1/p' |
+              awk '{ s += $1 } END { print s + 0 }')
+            if [ "$n" -gt 0 ]; then
+              bash scripts/changelog.sh add Updated "$3: game data and fixes from the original app ($n upstream commits)."
+            fi
+          }
+          note frontends/poe1 "$old1" "PoE 1"
+          note frontends/poe2 "$old2" "PoE 2"
           p1=$(git -C frontends/poe1 rev-parse --short=7 HEAD)
           p2=$(git -C frontends/poe2 rev-parse --short=7 HEAD)
           git commit -am "Bump frontends (poe1 $p1, poe2 $p2)"
