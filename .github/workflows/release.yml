@@ -127,7 +127,9 @@ jobs:
       - name: Publish v${{ env.VERSION }}
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Not github.token: it may not create the tag when main has since
+          # changed a workflow file (403), e.g. a PR landing during the build.
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           $out = "$env:RUNNER_TEMP/out"
           $zip = "$out/Exile Lens_${env:VERSION}_x64-portable.zip"
