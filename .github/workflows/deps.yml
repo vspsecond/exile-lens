@@ -29,7 +29,8 @@ jobs:
           workspaces: src-tauri
       - id: update
         run: |
-          cargo update 2>&1 | tee "$RUNNER_TEMP/update.log"
+          # No colour codes in the log: the commit message below greps it.
+          cargo update --color never 2>&1 | tee "$RUNNER_TEMP/update.log"
           if git diff --quiet Cargo.lock; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - if: steps.update.outputs.changed == 'true'
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -42,7 +43,9 @@ jobs:
           {
             echo "Update Rust dependencies"
             echo
-            grep -E '^\s*Updating ' "$RUNNER_TEMP/update.log" | sed 's/^\s*//' | head -40
+            # One line per crate ("Updating ipnet v2.12.2 -> v2.12.3"); a log
+            # without such lines must not fail the step (bash -e -o pipefail).
+            grep -E '^\s*(Updating|Adding|Removing|Downgrading) \S+ v' "$RUNNER_TEMP/update.log" | sed 's/^\s*//' | head -40 || true
           } > "$RUNNER_TEMP/msg.txt"
           git commit -F "$RUNNER_TEMP/msg.txt" Cargo.lock
           git push origin HEAD:main
