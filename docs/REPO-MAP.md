@@ -7,12 +7,12 @@ Routes for common requests: the `make-change` skill.
 
 | Path | Git | What |
 |---|---|---|
-| `exile-lens/` | `vspsecond/exile-lens` `main` (private) | The app: Rust core + hub (rules, shared CI, skills) |
-| `awakened-poe-trade/` | `vspsecond/awakened-poe-trade` `lite` (private) | PoE 1 UI. `upstream` = `SnosMe/awakened-poe-trade` `master` |
-| `exiled-exchange-2/` | `vspsecond/exiled-exchange-2` `lite` (private) | PoE 2 UI. `upstream` = `kvan7/Exiled-Exchange-2` `master` |
+| `exile-lens/` | `vspsecond/exile-lens` `main` (public) | The app: Rust core + hub (rules, shared CI, skills) |
+| `awakened-poe-trade/` | `vspsecond/awakened-poe-trade` `lite` (public) | PoE 1 UI. `upstream` = `SnosMe/awakened-poe-trade` `master` |
+| `exiled-exchange-2/` | `vspsecond/exiled-exchange-2` `lite` (public) | PoE 2 UI. `upstream` = `kvan7/Exiled-Exchange-2` `master` |
 | `exile-lens/frontends/poe1`, `poe2` | submodules of the two forks | What the app build uses (pinned commits) |
 | `exile-lens-build/` | no | Build output: `Exile Lens_X.Y.Z_x64-setup.exe`, `portable/` |
-| `repo-backups/` | no | Mirror backup of the old public APT fork (2026-11-29) |
+| `repo-backups/` | no | Mirror backups: old public APT fork (2026-11-29), exile-lens before going public (2026-11-30) |
 | `poe-trade-lite/`, `poe2-trade-lite/` | no | Old Electron lite builds (fallback) |
 | `CLAUDE.md`, `.claude/` | no | Workspace entry for Claude (made by `scripts/setup-workspace.sh`) |
 

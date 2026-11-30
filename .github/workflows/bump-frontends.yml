@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # Reads the private forks, and its push triggers CI here.
+          # Its push triggers CI here (a GITHUB_TOKEN push would not).
           token: ${{ secrets.BOT_TOKEN }}
           submodules: true
       - name: Bump and push

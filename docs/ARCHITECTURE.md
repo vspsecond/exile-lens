@@ -16,7 +16,7 @@ The UI changes needed are tiny:
 
 Both changes are guarded, so the existing Electron builds keep working. They are committed to the `lite` branches of both forks.
 
-## Repository layout (new repo `vspsecond/exile-lens`, private)
+## Repository layout (`vspsecond/exile-lens`)
 ```
 exile-lens/
   src-tauri/            Rust core (Tauri 2)

@@ -4,7 +4,7 @@ Generated from `exile-lens/workspace/CLAUDE.md` by
 `exile-lens/scripts/setup-workspace.sh`; edit it there.
 
 Exile Lens is one overlay app for PoE 1 and PoE 2 price checks: a Rust core
-(`exile-lens`) plus the two Vue UIs from our private forks
+(`exile-lens`) plus the two Vue UIs from our forks
 (`awakened-poe-trade`, `exiled-exchange-2`) of the original apps.
 
 At the start of every session the status of all repos is printed above

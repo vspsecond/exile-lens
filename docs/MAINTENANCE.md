@@ -1,25 +1,32 @@
 # Maintenance: GitHub setup and the bot token
 
-How the three private repos are wired on GitHub. Rules and the automation
+How the three public repos are wired on GitHub. Rules and the automation
 table: `CONVENTIONS.md`.
 
 ## Repo settings (all three)
 
-- Visibility: private. `awakened-poe-trade` was a public GitHub fork, which
-  cannot be made private, so it was re-created as a private repo with the
-  same name and history (`lite` only); upstream stays a plain `upstream`
-  remote.
+- Visibility: public (since 2026-11-30), so friends can download releases
+  without an account. No repo holds a token, password or personal data;
+  secret scanning and push protection are on in all three and block a push
+  that contains one. The forks are standalone repos, not GitHub forks:
+  upstream stays a plain `upstream` remote.
+- `exile-lens` was re-created when it went public, with its history cleaned
+  of one local path. The old repo is kept private as `exile-lens-old`
+  (old PRs and Actions logs); a local mirror is in
+  `repo-backups/exile-lens-2026-11-30/`.
 - Default branch: `main` (exile-lens), `lite` (forks).
 - Actions: enabled; "Allow GitHub Actions to create and approve pull
   requests" on (the sync PRs).
-- exile-lens → Settings → Actions → General → Access: "Accessible from
-  repositories owned by the user" (the forks call its reusable workflows).
+- The forks call exile-lens's reusable workflows; public repos share them
+  with no extra setting.
 - Forks: upstream's own workflows (`main.yml`, `pages.yml`, `test.yml`) stay
   in the tree so upstream merges do not conflict. They only trigger on
   `master` (or, APT `pages.yml`, on docs changes), so GitHub has not even
   registered them; if one shows up in the Actions tab, disable it there.
-- Free plan: rulesets and branch protection do not apply to private repos,
-  so the rules are enforced by the pre-commit hook and the CI identity check.
+- The rules are enforced by the pre-commit hook and the CI identity check
+  (no rulesets or branch protection are set up).
+- Pull requests from other people's forks run CI without secrets
+  (`pull_request`, never `pull_request_target`), so `BOT_TOKEN` cannot leak.
 
 ## BOT_TOKEN
 
@@ -47,10 +54,13 @@ Store it in all three repos (PowerShell, from the workspace folder):
 When it expires, the sync and bump jobs fail with 401 and `status.sh` still
 shows it as set: create a new token and run the script again.
 
+A re-created repo (even with the same name) is a new repo for the token:
+add it under the token's Repository access, regenerate the token and run the
+script again, because a stored secret cannot be read back.
+
 ## Minutes
 
-Private repos on the Free plan get 2,000 Actions minutes a month; Windows
-counts double. Normal use: daily upstream mirrors and bumps (Linux, ~1 min each when
+Public repos have unlimited free Actions minutes. Normal use: daily upstream mirrors and bumps (Linux, ~1 min each when
 nothing changed), CI per exile-lens push (~10 Windows min), weekly
 dependency update. Upstream's macOS packaging job never runs (it is
 disabled, and it only triggers on `master`).

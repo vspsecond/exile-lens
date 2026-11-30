@@ -12,7 +12,8 @@ files point here; change the rules here first.
 | `vspsecond/awakened-poe-trade` | `lite` | PoE 1 UI, submodule `frontends/poe1` | `SnosMe/awakened-poe-trade` `master` |
 | `vspsecond/exiled-exchange-2` | `lite` | PoE 2 UI, submodule `frontends/poe2` | `kvan7/Exiled-Exchange-2` `master` |
 
-All three are **private**. Every fork keeps only `lite` on GitHub: the
+All three are **public** (no secrets or personal data in them; see
+`MAINTENANCE.md`). Every fork keeps only `lite` on GitHub: the
 upstream `master` is fetched from the `upstream` remote, never pushed to
 `origin` (upstream's own workflows only run on `master`, so they stay idle).
 

@@ -8,3 +8,16 @@ Detects which game is focused and shows that game's UI.
   (Exiled Exchange 2 lite fork), as git submodules.
 
 See `docs/ARCHITECTURE.md`; repo rules and automation: `docs/CONVENTIONS.md`. Not affiliated with or endorsed by Grinding Gear Games.
+
+## Download
+
+Windows 10/11: get `Exile Lens_X.Y.Z_x64-setup.exe` (installer) or the
+portable zip from the
+[latest release](https://github.com/vspsecond/exile-lens/releases/latest).
+The installer is not code-signed, so Windows SmartScreen may warn: choose
+**More info → Run anyway**.
+
+## License
+
+MIT, see `LICENSE`. The UIs come from Awakened PoE Trade and Exiled
+Exchange 2 (MIT): see `THIRD-PARTY-NOTICES.md`.
