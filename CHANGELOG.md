@@ -6,6 +6,8 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+## 0.1.3 - 2026-11-30
+
 ### Updated
 - PoE 1: game data and fixes from the original app (2 upstream commits).
 
