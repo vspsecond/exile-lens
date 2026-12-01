@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     # Frontend bumps are already checked by the forks' CI.
-    paths-ignore: ['docs/**', '**.md', '.claude/**', 'frontends/**']
+    paths-ignore: ['docs/**', '**.md', 'frontends/**']
   pull_request:
     branches: [main]
   workflow_dispatch:

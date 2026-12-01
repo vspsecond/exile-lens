@@ -41,7 +41,7 @@ jobs:
             mode=none
           fi
           if [ "$mode" != none ] && [ "$HAS_TOKEN" != true ]; then
-            echo "::warning::BOT_TOKEN is not set, so no release ($mode $v). Run scripts/set-bot-token.ps1."
+            echo "::warning::BOT_TOKEN is not set, so no release ($mode $v). Add the BOT_TOKEN repository secret."
             mode=none
           fi
           echo "Release plan: $mode (version $v, next: $(bash scripts/changelog.sh plan))"
@@ -158,7 +158,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
-            Write-Output "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no latest.json, installed copies will not see this release. See docs/MAINTENANCE.md."
+            Write-Output "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no latest.json, installed copies will not see this release."
             exit 0
           }
           $out = "$env:RUNNER_TEMP/out"

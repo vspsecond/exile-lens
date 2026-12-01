@@ -1,34 +1,74 @@
 # Exile Lens
 
-One fast overlay for Path of Exile 1 and 2 price checks and chat hotkeys.
-Detects which game is focused and shows that game's UI.
+A price check overlay for Path of Exile 1 and Path of Exile 2 on Windows.
+Hover an item, press the hotkey, and see trade listings and poe.ninja prices
+right next to it. Exile Lens detects which game is in front and shows that
+game's price check, so one app covers both games.
 
-- Core: Rust + Tauri 2 (`src-tauri/`), uses the system WebView2.
-- UIs: `frontends/poe1` (Awakened PoE Trade lite fork) and `frontends/poe2`
-  (Exiled Exchange 2 lite fork), as git submodules.
+- Price check with the official trade site and poe.ninja
+- Chat hotkeys (hideout, trade channel, your own commands)
+- Stash tab scrolling with Ctrl + mouse wheel
+- Small and fast: a Rust core with the system's WebView2
 
-See `docs/ARCHITECTURE.md`; repo rules and automation: `docs/CONVENTIONS.md`. Not affiliated with or endorsed by Grinding Gear Games.
+Not affiliated with or endorsed by Grinding Gear Games.
 
 ## Download
 
-Windows 10/11: **[vspsecond.github.io/exile-lens](https://vspsecond.github.io/exile-lens/)**
-(installer or portable zip of the latest version), or the
-[latest release](https://github.com/vspsecond/exile-lens/releases/latest) on GitHub.
-The installer is not code-signed, so Windows SmartScreen may warn: choose
-**More info → Run anyway**. Installed copies update themselves: when a new
-version is out, the tray icon gets a dot and its menu offers **Install update**.
+Windows 10/11, 64-bit: **[vspsecond.github.io/exile-lens](https://vspsecond.github.io/exile-lens/)**
+or the [latest release](https://github.com/vspsecond/exile-lens/releases/latest).
 
-Every release is built by GitHub Actions from this repo and lists its SHA-256
-checksums (`SHA256SUMS.txt`). To check that a file really comes from here:
-`gh attestation verify "<downloaded file>" -R vspsecond/exile-lens`.
+- **Installer**: installs for your user and updates itself (the tray menu
+  offers *Install update* when a new version is out).
+- **Portable**: unzip anywhere and run `Exile Lens.exe`.
+
+The installer is not code-signed yet, so Windows SmartScreen may warn:
+choose *More info → Run anyway*.
+
+### Verify a download
+
+Every release is built by GitHub Actions from this repository and lists its
+SHA-256 checksums in `SHA256SUMS.txt`. To check that a file was built here:
+
+```
+gh attestation verify "Exile.Lens_<version>_x64-setup.exe" -R vspsecond/exile-lens
+```
 
 ## Privacy
 
 No accounts, analytics or tracking, and key presses are never recorded or
-sent: see the [Privacy Policy](PRIVACY.md)
-([web version](https://vspsecond.github.io/exile-lens/privacy.html)).
+sent. See the [Privacy Policy](PRIVACY.md).
+
+## Building from source
+
+Requirements: Windows 10/11, [Rust](https://rustup.rs) (stable),
+[Node.js](https://nodejs.org) 24, and the WebView2 runtime (part of
+Windows 11).
+
+```
+git clone --recursive https://github.com/vspsecond/exile-lens.git
+cd exile-lens
+./scripts/build.ps1
+```
+
+The installer and a portable folder are written to `../exile-lens-build`.
+For development, build the UIs once (`npm ci && npm run build` in
+`frontends/poe1/renderer` and `frontends/poe2/renderer`), then `cargo run` in
+`src-tauri` starts the app with them. How the parts fit together:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+The UIs live in their own repositories:
+[awakened-poe-trade](https://github.com/vspsecond/awakened-poe-trade) (PoE 1) and
+[exiled-exchange-2](https://github.com/vspsecond/exiled-exchange-2) (PoE 2).
+
+## Security
+
+Please report vulnerabilities privately, as described in
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT, see `LICENSE`. The UIs come from Awakened PoE Trade and Exiled
-Exchange 2 (MIT): see `THIRD-PARTY-NOTICES.md`.
+MIT, see [LICENSE](LICENSE). The UIs are based on
+[Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) by SnosMe and
+[Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) by kvan7, both
+MIT; bundled third-party licences are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,4 +1,4 @@
-//! AGENT B. Port of `main/src/host-files/ConfigStore.ts`.
+//! Port of `main/src/host-files/ConfigStore.ts`.
 //!
 //! Own config: `<data_dir>/config.json` (data_dir = app data/<game id>).
 //! `load()` returns the own config, else the first readable import source

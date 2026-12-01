@@ -1,4 +1,4 @@
-//! AGENT B. Port of `main/src/windowing/hardening.ts`, for Tauri/WebView2.
+//! Port of `main/src/windowing/hardening.ts`, for Tauri/WebView2.
 //!
 //! - `open_external_safe`: open only http/https URLs in the default browser
 //!   (`ShellExecuteW` on a re-serialized URL, never file:, ms-*, or other

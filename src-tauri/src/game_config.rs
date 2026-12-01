@@ -1,4 +1,4 @@
-//! AGENT C. Port of `main/src/host-files/GameConfig.ts` (both games) and
+//! Port of `main/src/host-files/GameConfig.ts` (both games) and
 //! `guessFileLocation` from `host-files/utils.ts`.
 //! PoE 1: Documents\My Games\Path of Exile\production_Config.ini
 //! PoE 2: Documents\My Games\Path of Exile 2\poe2_production_Config.ini

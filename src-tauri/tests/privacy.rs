@@ -4,7 +4,7 @@
 //! Awakened PoE Trade and Exiled Exchange 2. This test reads every source
 //! file and fails if a log statement (`log::info!`, `logger.write`, ...)
 //! mentions a key code or a key press. `InputEvent` has no `Debug`, so it
-//! cannot be printed either. See CONVENTIONS.md ("Changing exile-lens").
+//! cannot be printed either. The promise to users is in PRIVACY.md.
 
 use std::path::Path;
 

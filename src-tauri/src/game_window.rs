@@ -1,4 +1,4 @@
-//! AGENT A. Port of electron-overlay-window `src/lib/windows.c` + `GameWindow.ts`.
+//! Port of electron-overlay-window `src/lib/windows.c` + `GameWindow.ts`.
 //!
 //! A dedicated thread with a message loop and SetWinEventHook
 //! (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_OBJECT_NAMECHANGE on

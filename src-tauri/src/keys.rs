@@ -1,4 +1,4 @@
-//! AGENT C. Port of `ipc/KeyToCode.ts` (identical in both apps).
+//! Port of `ipc/KeyToCode.ts` (identical in both apps).
 //! Key names ("Ctrl", "A", "F5", "Numpad1", ...) <-> Windows virtual-key codes
 //! (the same numbers as `KeyToCode`), and shortcut string helpers.
 //! Shortcut strings look like "Ctrl + Shift + D".

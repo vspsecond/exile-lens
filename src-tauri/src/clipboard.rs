@@ -1,4 +1,4 @@
-//! AGENT C. Port of `main/src/shortcuts/HostClipboard.ts` (PoE 2 version adds
+//! Port of `main/src/shortcuts/HostClipboard.ts` (PoE 2 version adds
 //! `initial_delay` before the first poll).
 //!
 //! Order matters (fixed in the Electron 45 port):

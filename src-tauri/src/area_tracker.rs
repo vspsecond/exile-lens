@@ -1,4 +1,4 @@
-//! AGENT A. Port of `WidgetAreaTracker.ts`.
+//! Port of `WidgetAreaTracker.ts`.
 //! On `OVERLAY->MAIN::track-area {holdKey, closeThreshold, from, area, dpr}`
 //! (DIP coords): convert to physical (multiply by dpr), then watch mouse
 //! move/down: moving farther than threshold without the hold key ->

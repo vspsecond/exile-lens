@@ -1,4 +1,4 @@
-//! AGENT B. Port of `main/src/proxy.ts` (both apps).
+//! Port of `main/src/proxy.ts` (both apps).
 //!
 //! `/proxy/<host>/<rest>` -> `https://<host>/<rest>` if `host` is allowed for
 //! the game (unknown host -> 403). Only https upstream; redirects are followed

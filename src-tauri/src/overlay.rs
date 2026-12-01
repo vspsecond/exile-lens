@@ -1,4 +1,4 @@
-//! AGENT A. Port of `OverlayWindow.ts` (PoE 2 version: hideOverlayOnBlur,
+//! Port of `OverlayWindow.ts` (PoE 2 version: hideOverlayOnBlur,
 //! render-state) + the window half of electron-overlay-window (`index.js`).
 //!
 //! One `GameOverlay` per game: a transparent, frameless, skip-taskbar,

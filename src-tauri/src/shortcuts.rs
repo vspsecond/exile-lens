@@ -1,4 +1,4 @@
-//! AGENT C. Port of `main/src/shortcuts/Shortcuts.ts` + `text-box.ts`.
+//! Port of `main/src/shortcuts/Shortcuts.ts` + `text-box.ts`.
 //!
 //! - `update_actions`: same reserved-key and duplicate filtering, same log
 //!   messages; adds the `test-only` copy shortcut probe (PoE 2).

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# CHANGELOG.md and version helper (see docs/CONVENTIONS.md "Versions and releases").
+# CHANGELOG.md and version helper: the [Unreleased] sections decide the next
+# SemVer version (Breaking = major, Added/Changed = minor, Fixed/Updated = patch).
 # Sections under "## [Unreleased]" decide the next version:
 #   Breaking -> major, Added or Changed -> minor, Fixed, Updated or anything else -> patch.
 #

@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in each Exile Lens release. Entries go under `[Unreleased]`;
-the section decides the next version (see `docs/CONVENTIONS.md`):
+the section decides the next version:
 `Breaking` → major, `Added` / `Changed` → minor, `Fixed` / `Updated` → patch.
 
 ## [Unreleased]

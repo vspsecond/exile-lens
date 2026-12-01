@@ -1,4 +1,4 @@
-//! AGENT B. Port of `main/src/server.ts` (+ `/proxy` from `proxy.ts`).
+//! Port of `main/src/server.ts` (+ `/proxy` from `proxy.ts`).
 //!
 //! One server per game on 127.0.0.1:<random port>. Routes:
 //!   GET  /config        -> `HostState { version, contents }` JSON (trusted only)

@@ -1,4 +1,4 @@
-//! AGENT A. Port of `OverlayVisibility.ts`: holding Alt alone hides the overlay
+//! Port of `OverlayVisibility.ts`: holding Alt alone hides the overlay
 //! (after 85 ms if interactable, else 275 ms); any other key / key up / mouse
 //! move shows it again. Sends `MAIN->OVERLAY::visibility {isVisible}` broadcast.
 //! Only reacts while this game (or its overlay) is active: hiding is only

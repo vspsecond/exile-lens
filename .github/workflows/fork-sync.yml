@@ -1,8 +1,7 @@
 # Reusable: mirror upstream into the fork's `upstream-sync` branch and keep
 # one PR (upstream-sync -> lite) open that says what is new and which files
-# will conflict. It never changes `lite`: the merge is done on request by the
-# `upstream-sync` / `update-from-upstream` Claude skills (our fork differs a
-# lot from upstream, so nearly every update needs a hand).
+# will conflict. It never changes `lite`: the fork differs a lot from
+# upstream, so every update is merged locally by the maintainer.
 # Called by each fork's upstream-sync.yml.
 name: Fork upstream mirror (reusable)
 
@@ -63,7 +62,7 @@ jobs:
 
           # Which files a merge would conflict in (nothing is merged here).
           conflicts=$(git merge-tree --write-tree --name-only --no-messages HEAD "$up" | tail -n +2 | grep -v '^$' || true)
-          # Paths in the fork's trim list are settled by merge-upstream.sh: leave them out.
+          # Paths in the fork's trim list are removed again by the merge: leave them out.
           trimmed=0
           if [ -n "$conflicts" ] && [ -f scripts/trimmed-paths.txt ]; then
             sed 's/\r$//; /^[[:space:]]*#/d; /^[[:space:]]*$/d; s/^[a-z]* //' scripts/trimmed-paths.txt > "$RUNNER_TEMP/trim"
@@ -75,9 +74,9 @@ jobs:
           {
             echo "Upstream \`$UPSTREAM_BRANCH\` has **$n new commits** not in \`$BRANCH\`."
             echo
-            echo "This PR only shows them; nothing is merged automatically. To bring them in, ask Claude:"
-            echo "**\"do the upstream sync\"** (skills \`update-from-upstream\` / \`upstream-sync\`). Do not use the merge"
-            echo "button: our fork needs a hand merge, and GitHub's merge commit would not use our no-reply identity."
+            echo "This PR only shows them; nothing is merged automatically. The maintainer merges upstream locally"
+            echo "into \`$BRANCH\` (this fork differs a lot from upstream); the PR then closes by itself. Please do not"
+            echo "use the merge button."
             echo
             if [ -n "$conflicts" ]; then
               echo "**Files that will conflict ($(echo "$conflicts" | wc -l)):**"
@@ -87,7 +86,7 @@ jobs:
             fi
             if [ "$trimmed" -gt 0 ]; then
               echo
-              echo "$trimmed more in paths lite leaves out (\`scripts/trimmed-paths.txt\`): \`merge-upstream.sh\` drops them by itself."
+              echo "$trimmed more in paths this fork leaves out (\`scripts/trimmed-paths.txt\`): they are removed again on merge."
             fi
             echo
             echo "**New upstream commits:**"
