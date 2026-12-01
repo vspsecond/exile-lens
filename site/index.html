@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exile Lens: price check overlay for Path of Exile 1 and 2</title>
+<meta name="description" content="Exile Lens is a free, open-source price check overlay for Path of Exile 1 and 2 on Windows. Download the installer or the portable version.">
+<meta property="og:title" content="Exile Lens">
+<meta property="og:description" content="Price check overlay for Path of Exile 1 and 2. Free and open source, for Windows.">
+<meta property="og:image" content="{{pageUrl}}icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --el-bg: rgba(12, 14, 18, 0.97);
+    --el-bg-raised: rgba(28, 31, 38, 0.99);
+    --el-bg-sunken: rgba(0, 0, 0, 0.28);
+    --el-border: rgba(255, 255, 255, 0.08);
+    --el-border-strong: rgba(255, 255, 255, 0.16);
+    --el-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --el-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --el-text: #E8EAED;
+    --el-text-2: #A4ABB6;
+    --el-text-3: #6B7280;
+    --el-accent: #E2B866;
+    --el-accent-ink: #1A1405;
+    --el-warning: #FBBF24;
+  }
+  * { box-sizing: border-box; }
+  html { background: #0B0D11; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--el-text);
+    font: 15px/1.6 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -200px, rgba(226, 184, 102, 0.10), transparent 70%), #0B0D11;
+  }
+  a { color: var(--el-accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(226, 184, 102, 0.6); border-radius: 8px; }
+  main { max-width: 860px; margin: 0 auto; padding: 56px 20px 40px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header { text-align: center; }
+  header img { width: 112px; height: 112px; filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.5)); }
+  h1 { margin: 12px 0 4px; font-size: 40px; font-weight: 600; letter-spacing: -0.01em; }
+  .tagline { margin: 0 auto; max-width: 560px; color: var(--el-text-2); font-size: 17px; }
+
+  .panel {
+    background: var(--el-bg); border: 1px solid var(--el-border); border-radius: 12px;
+    box-shadow: var(--el-highlight), var(--el-shadow); padding: 24px;
+  }
+  .download { margin: 36px auto 0; max-width: 620px; text-align: center; }
+  .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: min(230px, 100%); padding: 12px 20px; border-radius: 8px; border: 1px solid var(--el-border);
+    font-weight: 600; font-size: 16px; line-height: 1.3; transition: filter 140ms ease-out, background 140ms ease-out;
+  }
+  .btn small { font-weight: 400; font-size: 12.5px; opacity: 0.8; }
+  .btn:hover { text-decoration: none; }
+  .btn-primary { background: var(--el-accent); color: var(--el-accent-ink); border-color: transparent; }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-secondary { background: var(--el-bg-raised); color: var(--el-text); }
+  .btn-secondary:hover { border-color: var(--el-border-strong); }
+  .meta { margin: 14px 0 0; color: var(--el-text-2); font-size: 13.5px; }
+  .meta a { white-space: nowrap; }
+  .note {
+    margin: 16px 0 0; padding: 10px 14px; border-radius: 8px; text-align: left;
+    background: var(--el-bg-sunken); border: 1px solid var(--el-border); color: var(--el-text-2); font-size: 13.5px;
+  }
+  .note b { color: var(--el-text); font-weight: 600; }
+
+  h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--el-text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+  section { margin-top: 28px; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+  .feature { background: var(--el-bg); border: 1px solid var(--el-border); border-radius: 12px; box-shadow: var(--el-highlight); padding: 16px; }
+  .feature h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .feature p { margin: 0; color: var(--el-text-2); font-size: 14px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+  .two .panel { padding: 18px 20px; }
+  .two p, .two ul { margin: 0; color: var(--el-text-2); font-size: 14px; }
+  .two ul { padding-left: 18px; }
+  .two li + li { margin-top: 4px; }
+  code { overflow-wrap: anywhere; font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--el-bg-sunken); border: 1px solid var(--el-border); border-radius: 6px; padding: 1px 5px; color: var(--el-text); }
+  .notes h3 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--el-accent); }
+  .notes h3:first-child { margin-top: 0; }
+  .notes ul { margin: 0; padding-left: 18px; color: var(--el-text-2); font-size: 14px; }
+  .notes p { margin: 0; color: var(--el-text-2); font-size: 14px; }
+
+  footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--el-border); color: var(--el-text-3); font-size: 13px; text-align: center; }
+  footer p { margin: 4px 0; }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.svg" alt="" width="112" height="112">
+    <h1>Exile Lens</h1>
+    <p class="tagline">One fast overlay for Path of Exile 1 and 2 price checks and chat hotkeys. Free and open source.</p>
+  </header>
+
+  <div class="panel download">
+    {{downloads}}
+    <p class="meta">{{meta}}</p>
+    <p class="note"><b>Windows may warn you.</b> The installer is not code-signed, so SmartScreen can show "Windows protected your PC": choose <b>More info → Run anyway</b>. Every build is made by GitHub Actions from the public source code.</p>
+  </div>
+
+  <section>
+    <h2>What it does</h2>
+    <div class="features">
+      <div class="feature"><h3>Price check</h3><p>Hover an item in the game and press the hotkey: trade listings and poe.ninja prices appear next to it.</p></div>
+      <div class="feature"><h3>PoE 1 and PoE 2</h3><p>One app for both games. It notices which game is in front and shows that game's price check.</p></div>
+      <div class="feature"><h3>Chat hotkeys</h3><p>Send your own chat commands (hideout, trade channel and more) with one key.</p></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="panel">
+      <h2>Installer or portable?</h2>
+      <ul>
+        <li><b>Installer</b>: installs for your user, adds a Start menu entry and gets WebView2 if Windows lacks it.</li>
+        <li><b>Portable</b>: unzip anywhere and run <code>Exile Lens.exe</code>. Needs WebView2, which Windows 11 and up-to-date Windows 10 already have.</li>
+        <li>Both keep settings in <code>%APPDATA%\com.vspsecond.exile-lens</code>.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h2>Source code</h2>
+      <ul>
+        <li>App: <a href="{{repoUrl}}">vspsecond/exile-lens</a> (Rust, Tauri 2){{sourceZip}}</li>
+        <li>PoE 1 UI: <a href="https://github.com/vspsecond/awakened-poe-trade">vspsecond/awakened-poe-trade</a></li>
+        <li>PoE 2 UI: <a href="https://github.com/vspsecond/exiled-exchange-2">vspsecond/exiled-exchange-2</a></li>
+        <li>Full checkout: <code>git clone --recursive {{repoUrl}}.git</code></li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>{{notesTitle}}</h2>
+    <div class="panel notes">{{notes}}</div>
+  </section>
+
+  <footer>
+    <p>MIT licence. The UIs are based on <a href="https://github.com/SnosMe/awakened-poe-trade">Awakened PoE Trade</a> by SnosMe and <a href="https://github.com/Kvan7/Exiled-Exchange-2">Exiled Exchange 2</a> by kvan7 (MIT).</p>
+    <p>Exile Lens is a fan-made tool. Not affiliated with or endorsed by Grinding Gear Games.</p>
+  </footer>
+</main>
+</body>
+</html>

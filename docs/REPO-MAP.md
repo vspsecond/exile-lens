@@ -51,6 +51,7 @@ src-tauri/src/
 src-tauri/tests/   server and integration tests
 src-tauri/tauri.conf.json, tauri.release.conf.json, icons/ (source: icons/source/exile-lens.svg)
 static/            placeholder frontendDist
+site/              download page: index.html + build.mjs (latest release → GitHub Pages, pages.yml)
 scripts/build.ps1  full build → exile-lens-build
 scripts/changelog.sh  CHANGELOG entries → next SemVer version, release notes (used by release.yml)
 scripts/status.sh  state of all repos (runs at the start of every Claude session)
@@ -60,7 +61,7 @@ scripts/setup-workspace.sh, scripts/set-bot-token.ps1
 scripts/test/      overlay-test.ps1 (+ cdp.mjs, netlog.mjs)
 docs/              ARCHITECTURE, DESIGN (Dark glass tokens), CONVENTIONS, MAINTENANCE, this map
 CHANGELOG.md       [Unreleased] entries decide the next version (see CONVENTIONS)
-.github/workflows/ ci, bump-frontends, deps, release, + reusable fork-ci, fork-sync, identity
+.github/workflows/ ci, bump-frontends, deps, release, pages, + reusable fork-ci, fork-sync, identity
 .claude/skills/    repo-status, make-change, update-from-upstream, merge-and-release, upstream-sync, bump-frontends, overlay-test
 ```
 

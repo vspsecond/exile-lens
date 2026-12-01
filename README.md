@@ -11,9 +11,9 @@ See `docs/ARCHITECTURE.md`; repo rules and automation: `docs/CONVENTIONS.md`. No
 
 ## Download
 
-Windows 10/11: get `Exile Lens_X.Y.Z_x64-setup.exe` (installer) or the
-portable zip from the
-[latest release](https://github.com/vspsecond/exile-lens/releases/latest).
+Windows 10/11: **[vspsecond.github.io/exile-lens](https://vspsecond.github.io/exile-lens/)**
+(installer or portable zip of the latest version), or the
+[latest release](https://github.com/vspsecond/exile-lens/releases/latest) on GitHub.
 The installer is not code-signed, so Windows SmartScreen may warn: choose
 **More info → Run anyway**.
 

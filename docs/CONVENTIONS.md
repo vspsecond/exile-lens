@@ -183,6 +183,7 @@ Open markers:
 | Push / PR to `main` | exile-lens, `ci.yml` | rustfmt, clippy, tests, identity check (Windows) |
 | Mondays 04:00 UTC + manual | exile-lens, `deps.yml` | `cargo update`, test, commit if green |
 | Push to `main` | exile-lens, `release.yml` | CHANGELOG `[Unreleased]` has entries: commit `Release X.Y.Z`; untagged version: build, tag `vX.Y.Z`, publish installer + portable zip |
+| After each Release run, `site/**` on `main` + manual | exile-lens, `pages.yml` | Rebuild the download page (https://vspsecond.github.io/exile-lens/) from the latest release and deploy it to GitHub Pages |
 | PR to `main` | exile-lens, `ci.yml` `changelog` | Warns when an app change has no CHANGELOG entry; prints the release it will make |
 
 The fork jobs are thin callers of the reusable workflows in
