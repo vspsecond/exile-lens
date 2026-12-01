@@ -6,6 +6,8 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-01
+
 ### Changed
 - Item names and mod text use the Exo 2 font: the game's Fontin and FrizQuadrata fonts may not be redistributed.
 
