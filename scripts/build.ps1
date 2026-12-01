@@ -21,8 +21,11 @@ foreach ($game in "poe1", "poe2") {
       Invoke-Step "$game npm ci" { npm ci --no-audit --no-fund }
       # The PoE 2 build also generates its *.index.bin lookup files.
       Invoke-Step "$game build" { npm run build }
+      Invoke-Step "$game licences" { node "$root\scripts\third-party-licenses.mjs" ui . dist\THIRD-PARTY-LICENSES.txt }
     }
     if (-not (Test-Path "dist\index.html")) { throw "$game UI build has no index.html" }
+    # Licence texts must ship with every build (release.yml writes them on Linux).
+    if (-not (Test-Path "dist\THIRD-PARTY-LICENSES.txt")) { throw "$game UI build has no THIRD-PARTY-LICENSES.txt" }
   } finally { Pop-Location }
 }
 if (-not (Test-Path "$root\frontends\poe2\renderer\dist\data\en\items-ref.index.bin")) {
@@ -31,6 +34,8 @@ if (-not (Test-Path "$root\frontends\poe2\renderer\dist\data\en\items-ref.index.
 
 Push-Location "$root\src-tauri"
 try {
+  # Bundled by tauri.release.conf.json next to the exe.
+  Invoke-Step "app licences" { node "$root\scripts\third-party-licenses.mjs" app gen\THIRD-PARTY-LICENSES.txt }
   Invoke-Step "tauri build" { npx --yes @tauri-apps/cli@2 build --config tauri.release.conf.json }
 } finally { Pop-Location }
 
@@ -42,6 +47,7 @@ Get-ChildItem "$root\src-tauri\target\release\bundle\nsis\*.exe" | Copy-Item -De
 $portable = "$OutDir\portable"
 New-Item -ItemType Directory -Force "$portable\frontends" | Out-Null
 Copy-Item "$root\src-tauri\target\release\exile-lens.exe" "$portable\Exile Lens.exe" -Force
+Copy-Item "$root\src-tauri\gen\THIRD-PARTY-LICENSES.txt" "$portable\THIRD-PARTY-LICENSES.txt" -Force
 foreach ($game in "poe1", "poe2") {
   if (Test-Path "$portable\frontends\$game") { Remove-Item -Recurse -Force "$portable\frontends\$game" }
   Copy-Item -Recurse "$root\frontends\$game\renderer\dist" "$portable\frontends\$game"

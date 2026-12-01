@@ -88,6 +88,8 @@ jobs:
           for game in poe1 poe2; do
             (cd "frontends/$game/renderer" && npm ci --no-audit --no-fund && npm run build)
             test -f "frontends/$game/renderer/dist/index.html"
+            # Licence texts of the bundled npm packages ship with the UI.
+            node scripts/third-party-licenses.mjs ui "frontends/$game/renderer" "frontends/$game/renderer/dist/THIRD-PARTY-LICENSES.txt"
           done
           # Without these, PoE 2 price checks fail.
           test -f frontends/poe2/renderer/dist/data/en/items-ref.index.bin
