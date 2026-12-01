@@ -95,8 +95,8 @@ If a request needs any of these, say so and offer an allowed alternative.
 - Land with `bash ../exile-lens/scripts/land.sh` (from the repo clone, on the
   branch): it waits for CI, then **fast-forwards** the default branch to the
   branch, deletes it, and GitHub marks the PR merged. Never use the GitHub
-  merge button or `gh pr merge`: GitHub's merge and squash commits carry the
-  account's personal email, which breaks the identity rule. If the default
+  merge button or `gh pr merge`: GitHub's merge and squash commits do not use
+  the no-reply address, which breaks the identity rule. If the default
   branch moved on, `land.sh` says to rebase the branch and push it again.
   Upstream-sync PRs: merge `upstream/master` locally on `lite` (merge commit
   as vspsecond) and push; the PR closes itself.
@@ -190,8 +190,9 @@ trigger CI like a normal push.
   `merge-and-release` (branch, CHANGELOG entry = version decision, PR,
   land.sh fast-forward, automatic release), `upstream-sync`, `bump-frontends`, `overlay-test`.
 - Every session starts with `scripts/status.sh` output (workspace
-  SessionStart hook from `workspace/settings.json`); the workspace
-  `CLAUDE.md` comes from `workspace/CLAUDE.md` and imports this file and
-  `REPO-MAP.md`.
+  SessionStart hook from `workspace/settings.json`). One `CLAUDE.md` holds
+  everything: exile-lens's, which imports this file and `REPO-MAP.md`; the
+  workspace `CLAUDE.md` (from `workspace/CLAUDE.md`) and the forks'
+  `CLAUDE.md` files only import it.
 - Tests that send keys (`overlay-test`) only run against the dummy game
   window and abort if anything else has focus.

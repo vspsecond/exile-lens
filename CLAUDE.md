@@ -1,8 +1,27 @@
 # Exile Lens
 
 Rust/Tauri 2 overlay for PoE 1 and PoE 2 price checks; the two Vue UIs are
-submodules (`frontends/poe1`, `frontends/poe2`). This repo is also the hub:
-shared workflows, Claude skills and the rules for all three repos.
+submodules (`frontends/poe1`, `frontends/poe2`) of our forks
+(`awakened-poe-trade`, `exiled-exchange-2`). This repo is also the hub:
+shared workflows, Claude skills and the rules for all three repos. The forks'
+`CLAUDE.md` files import this one.
+
+When a session starts in the workspace folder, `scripts/status.sh` prints the
+state of all repos (SessionStart hook). Mention anything in it that needs the
+user (unpushed work, new upstream commits, failed CI, missing BOT_TOKEN)
+before starting on the request.
+
+## How requests map to skills
+
+| The user asks to... | Skill |
+|---|---|
+| add, change, fix or improve anything | `make-change` |
+| grab updates from the original apps / new league / bring back a feature they have | `update-from-upstream` |
+| resolve an upstream merge / the "Upstream: N new commits" PR | `upstream-sync` |
+| put new UI commits into the app | `bump-frontends` |
+| finish work: branch, version, PR, merge, release (always, without being asked) | `merge-and-release` |
+| test overlay focus, Esc, hotkeys | `overlay-test` |
+| know the state of things | `repo-status` |
 
 @docs/CONVENTIONS.md
 
@@ -17,6 +36,9 @@ shared workflows, Claude skills and the rules for all three repos.
 - UI changes belong in the fork repos (`../awakened-poe-trade`, `../exiled-exchange-2`),
   then bump the submodules (skill `bump-frontends`).
 - Architecture: `docs/ARCHITECTURE.md`. Look and tokens: `docs/DESIGN.md`.
+- Licences: `THIRD-PARTY-NOTICES.md`; every build ships the full texts
+  (`scripts/third-party-licenses.mjs`). Only bundle fonts, images or packages
+  whose licence allows redistribution.
 - Log file: `%APPDATA%\com.vspsecond.exile-lens\exile-lens.log` (app events only).
 - Debug-only env vars: `EXILE_LENS_SERVERS_ONLY=<dir>`, `EXILE_LENS_STATIC_POE1` / `EXILE_LENS_STATIC_POE2`.
 

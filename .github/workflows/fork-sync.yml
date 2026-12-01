@@ -68,7 +68,7 @@ jobs:
             echo
             echo "This PR only shows them; nothing is merged automatically. To bring them in, ask Claude:"
             echo "**\"do the upstream sync\"** (skills \`update-from-upstream\` / \`upstream-sync\`). Do not use the merge"
-            echo "button: our fork needs a hand merge, and GitHub's merge commit would carry the personal email."
+            echo "button: our fork needs a hand merge, and GitHub's merge commit would not use our no-reply identity."
             echo
             if [ -n "$conflicts" ]; then
               echo "**Files that will conflict ($(echo "$conflicts" | wc -l)):**"

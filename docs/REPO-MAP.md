@@ -3,7 +3,7 @@
 Where everything is, for people and for Claude. Rules: `CONVENTIONS.md`.
 Routes for common requests: the `make-change` skill.
 
-## Workspace `%USERPROFILE%\Desktop\poe-trade-fork\`
+## Workspace (one folder, e.g. `poe-trade-fork/`)
 
 | Path | Git | What |
 |---|---|---|
@@ -12,8 +12,6 @@ Routes for common requests: the `make-change` skill.
 | `exiled-exchange-2/` | `vspsecond/exiled-exchange-2` `lite` (public) | PoE 2 UI. `upstream` = `kvan7/Exiled-Exchange-2` `master` |
 | `exile-lens/frontends/poe1`, `poe2` | submodules of the two forks | What the app build uses (pinned commits) |
 | `exile-lens-build/` | no | Build output: `Exile Lens_X.Y.Z_x64-setup.exe`, `portable/` |
-| `repo-backups/` | no | Mirror backups: old public APT fork (2026-11-29), exile-lens before going public (2026-11-30) |
-| `poe-trade-lite/`, `poe2-trade-lite/` | no | Old Electron lite builds (fallback) |
 | `CLAUDE.md`, `.claude/` | no | Workspace entry for Claude (made by `scripts/setup-workspace.sh`) |
 
 Edit the UI in the **sibling fork clones**, not in `exile-lens/frontends/*`

@@ -2,7 +2,7 @@
 # Lands the current work branch: waits for its PR's CI, then fast-forwards the
 # default branch (main / lite) to it. No merge commit is created on GitHub, so
 # every commit keeps the vspsecond no-reply identity (GitHub's own squash or
-# merge commits would carry the account's personal email). GitHub marks the
+# merge commits would not use the no-reply address). GitHub marks the
 # PR as merged. Run it inside the repo clone, on the work branch.
 # Usage: bash exile-lens/scripts/land.sh
 set -euo pipefail

@@ -52,7 +52,7 @@ Forks first (when they changed), then exile-lens:
 
 Every commit on the branch lands as it is (no squash): keep them clean, each
 one following the Commits rules. Never `gh pr merge` or the GitHub merge
-button: their commits carry the account's personal email.
+button: their commits do not use the no-reply address.
 
 Upstream merges are made locally on `lite` (merge commit as vspsecond) and
 pushed; an open `upstream-sync` PR then closes itself.
