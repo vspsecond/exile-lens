@@ -63,6 +63,15 @@ jobs:
 
           # Which files a merge would conflict in (nothing is merged here).
           conflicts=$(git merge-tree --write-tree --name-only --no-messages HEAD "$up" | tail -n +2 | grep -v '^$' || true)
+          # Paths in the fork's trim list are settled by merge-upstream.sh: leave them out.
+          trimmed=0
+          if [ -n "$conflicts" ] && [ -f scripts/trimmed-paths.txt ]; then
+            sed 's/\r$//; /^[[:space:]]*#/d; /^[[:space:]]*$/d; s/^[a-z]* //' scripts/trimmed-paths.txt > "$RUNNER_TEMP/trim"
+            all=$(echo "$conflicts" | wc -l)
+            conflicts=$(echo "$conflicts" | awk 'NR == FNR { p[++n] = $0; next }
+              { for (i = 1; i <= n; i++) if ($0 == p[i] || index($0, p[i] "/") == 1) next; print }' "$RUNNER_TEMP/trim" -)
+            trimmed=$((all - $(echo -n "$conflicts" | grep -c '^' || true)))
+          fi
           {
             echo "Upstream \`$UPSTREAM_BRANCH\` has **$n new commits** not in \`$BRANCH\`."
             echo
@@ -75,6 +84,10 @@ jobs:
               echo "$conflicts" | sed 's/^/- `/; s/$/`/'
             else
               echo "**No conflicts expected** (still run \`scripts/check.sh\` after merging)."
+            fi
+            if [ "$trimmed" -gt 0 ]; then
+              echo
+              echo "$trimmed more in paths lite leaves out (\`scripts/trimmed-paths.txt\`): \`merge-upstream.sh\` drops them by itself."
             fi
             echo
             echo "**New upstream commits:**"

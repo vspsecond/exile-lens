@@ -14,7 +14,7 @@ The UI changes needed are tiny:
 1. `IPC.ts` `isElectron` checks `userAgent.includes('Electron')`. Extend it to also accept `ExileLens`; the core appends `ExileLens` to the WebView user agent.
 2. `PriceCheckWindow.vue` uses `<webview>` for the built-in trade-site browser, which Tauri doesn't have. When not running in Electron, send a new event `CLIENT->MAIN::open-browser {url}`. The core opens a separate sandboxed WebView window (http/https only).
 
-Both changes are guarded, so the existing Electron builds keep working. They are committed to the `lite` branches of both forks.
+Both changes are guarded by `Host.isExileLens`, which keeps the diff to upstream's renderer small. They are committed to the `lite` branches of both forks (which no longer carry upstream's Electron `main/`).
 
 ## Repository layout (`vspsecond/exile-lens`)
 ```

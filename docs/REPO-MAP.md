@@ -55,6 +55,7 @@ scripts/build.ps1  full build → exile-lens-build
 scripts/changelog.sh  CHANGELOG entries → next SemVer version, release notes (used by release.yml)
 scripts/status.sh  state of all repos (runs at the start of every Claude session)
 scripts/land.sh    land a work branch: wait for CI, fast-forward main/lite (no GitHub merge commits)
+scripts/merge-upstream.sh  merge upstream master into a fork's lite, applying its trimmed-paths.txt
 scripts/setup-workspace.sh, scripts/set-bot-token.ps1
 scripts/test/      overlay-test.ps1 (+ cdp.mjs, netlog.mjs)
 docs/              ARCHITECTURE, DESIGN (Dark glass tokens), CONVENTIONS, MAINTENANCE, this map
@@ -66,7 +67,7 @@ CHANGELOG.md       [Unreleased] entries decide the next version (see CONVENTIONS
 App data on the user's PC: `%APPDATA%\com.vspsecond.exile-lens\` —
 `poe1\config.json`, `poe2\config.json`, `exile-lens.log`.
 
-## The forks (same shape, `renderer/` is what Exile Lens uses)
+## The forks (same shape, only `renderer/` and `ipc/` from upstream)
 
 ```
 renderer/src/
@@ -83,17 +84,19 @@ renderer/src/
 renderer/public/data/<lang>/  game data from upstream: items.ndjson, stats.ndjson,
                            client_strings.js, app_i18n.json, *.index.bin
 ipc/types.ts               host ↔ UI events (IpcOpenBrowser added for Exile Lens)
-main/                      upstream's Electron main process (not used by Exile Lens)
 scripts/check.sh           lint + build (+ vitest in PoE 2): local, CI and sync
+scripts/trimmed-paths.txt  what lite leaves out of upstream (merge-upstream.sh applies it)
+README.md, LICENSE         fork README crediting upstream; upstream's MIT licence as is
 ```
 
-PoE 2 only: `dataParser/` (upstream's Python data builder), Prettier style,
-`make-index-files` step inside `npm run build`, `TODO(remove-ee2-api)`.
+PoE 2 only: Prettier style, `make-index-files` step inside `npm run build`,
+`TODO(remove-ee2-api)`.
 
 ## Upstream Electron code → our Rust core
 
-Exile Lens does not run the forks' `main/` (Electron). When upstream changes
-a file on the left, port the change to the file on the right.
+`lite` does not carry upstream's `main/` (Electron); read it in
+`upstream/master` (`git diff $base upstream/master -- main/src`). When upstream
+changes a file on the left, port the change to the file on the right.
 
 | Upstream (both forks) | exile-lens `src-tauri/src/` |
 |---|---|
@@ -116,11 +119,17 @@ a file on the left, port the change to the file on the right.
 ## Trimmed from upstream (can be restored from upstream's code)
 
 Removed in `lite` to keep only price check, settings and chat hotkeys; the
-code is still in `upstream/master` (`git diff --stat upstream/master lite`):
+code is still in `upstream/master` (`git diff --stat upstream/master lite`),
+and every fork lists it in `scripts/trimmed-paths.txt`:
 
 - Both: `web/map-check`, `web/item-check`, `web/stash-search`,
-  `web/item-search`, `web/stopwatch`, `web/client-log`, some overlay widgets.
-- PoE 2 also: `web/library`, `web/leveling`, `web/help`, `web/notepad`.
+  `web/item-search`, `web/stopwatch`, `web/client-log`, some overlay widgets;
+  outside `renderer/`: Electron `main/`, `docs/` (upstream's website),
+  upstream's CI workflows, `DEVELOPING.md`, `crowdin.yml`, the editor
+  workspace file, patron/Discord images.
+- PoE 2 also: `web/library`, `web/leveling`, `web/help`, `web/notepad`;
+  `dataParser/`, issue templates, `versionCheck.py`, `testUpdate.sh`,
+  `.pre-commit-config.yaml`, `AI_POLICY.md`.
 
 ## Where new game content comes from
 

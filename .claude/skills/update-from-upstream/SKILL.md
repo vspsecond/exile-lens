@@ -28,10 +28,11 @@ Group the changes for the user before merging:
 | Game data, new items/stats/translations | `renderer/public/data/**`, `renderer/src/assets/data/**` | Merge as is |
 | Parser, price check, filters, trade | `renderer/src/parser/**`, `renderer/src/web/price-check/**` | Merge, keep Exile Lens patches |
 | UI of kept widgets | `renderer/src/web/{overlay,settings,ui}/**`, `.vue` | Merge logic, keep Dark glass styling |
-| Trimmed features | `web/map-check`, `item-check`, ... (see REPO-MAP) | Stay deleted unless the user wants them |
-| Electron host | `main/src/**` | Not used by Exile Lens: port to Rust (step 3) |
+| Trimmed features | `web/map-check`, `item-check`, ... (`scripts/trimmed-paths.txt`) | Dropped by `merge-upstream.sh` unless the user wants them |
+| Electron host | `main/src/**` | Not in lite (dropped on merge): port to Rust (step 3) |
 | IPC contract | `ipc/types.ts`, `ipc/KeyToCode.ts` | Merge, then port to `types.rs` / `keys.rs` |
-| Build, deps, workflows | `package*.json`, `.github/**`, `vite`/`tailwind` config | Merge; fix the build if needed |
+| Build, deps | `renderer/package*.json`, `vite`/`tailwind` config | Merge; fix the build if needed |
+| Docs site, upstream CI, tooling | `docs/**`, `.github/**`, `dataParser/**` | Dropped by `merge-upstream.sh` |
 
 ## 2. Merge into the forks
 
@@ -53,7 +54,8 @@ Then in `src-tauri`: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`,
 
 ## 4. Restore a trimmed feature (only when asked)
 
-1. In the fork: `git checkout upstream/master -- renderer/src/web/<feature>`
+1. In the fork: delete the feature's lines from `scripts/trimmed-paths.txt`, then
+   `git checkout upstream/master -- renderer/src/web/<feature>`
    (plus any files it imports that `lite` deleted: `git diff --stat lite upstream/master`).
 2. Register it again where upstream does (widget registry, settings pages,
    i18n keys) - copy upstream's lines, do not invent new ones.

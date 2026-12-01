@@ -15,7 +15,9 @@ files point here; change the rules here first.
 All three are **public** (no secrets or personal data in them; see
 `MAINTENANCE.md`). Every fork keeps only `lite` on GitHub: the
 upstream `master` is fetched from the `upstream` remote, never pushed to
-`origin` (upstream's own workflows only run on `master`, so they stay idle).
+`origin`. `lite` carries only what Exile Lens uses (`renderer/`, `ipc/` and
+our own files); upstream's Electron app, docs site, CI and tooling stay in
+`upstream/master` (see "Changing the forks").
 
 Local layout (one folder, `poe-trade-fork/`):
 
@@ -144,9 +146,17 @@ the first `Breaking` entry or when the user calls the app stable.
 
 ## Changing the forks
 
-- Keep the diff to upstream small so upstream merges stay easy.
-- Exile Lens behaviour is guarded by `Host.isExileLens`; the plain Electron
-  build must keep working.
+- Keep the diff to upstream's `renderer/` small so upstream merges stay
+  easy; guard Exile Lens behaviour with `Host.isExileLens` instead of
+  rewriting upstream code.
+- Whole parts lite does not use (Electron `main/`, docs site, upstream CI,
+  data builders, trimmed features) are deleted and listed in the fork's
+  `scripts/trimmed-paths.txt`. Merge upstream with
+  `bash ../exile-lens/scripts/merge-upstream.sh`: it drops those paths again
+  and keeps our `README.md`, so they never conflict. Deleting more: add the
+  path to the list in the same commit. Restoring: remove its line first.
+- Keep each fork's `LICENSE` (upstream's MIT notice) unchanged; the README
+  credits the original project.
 - Mark temporary code with a `TODO(<slug>)` comment and list it below.
 - Before pushing: `bash scripts/check.sh` in the fork (same script CI runs).
 

@@ -19,10 +19,10 @@ table: `CONVENTIONS.md`.
   requests" on (the sync PRs).
 - The forks call exile-lens's reusable workflows; public repos share them
   with no extra setting.
-- Forks: upstream's own workflows (`main.yml`, `pages.yml`, `test.yml`) stay
-  in the tree so upstream merges do not conflict. They only trigger on
-  `master` (or, APT `pages.yml`, on docs changes), so GitHub has not even
-  registered them; if one shows up in the Actions tab, disable it there.
+- Forks: upstream's own workflows (`main.yml`, `pages.yml`, `test.yml`) are
+  deleted from `lite` (listed in `scripts/trimmed-paths.txt`). They still
+  exist on the mirrored `upstream-sync` branch, so keep any that shows up in
+  the Actions tab disabled (APT's Docs is: it triggers on every branch).
 - The rules are enforced by the pre-commit hook and the CI identity check
   (no rulesets or branch protection are set up).
 - Pull requests from other people's forks run CI without secrets
