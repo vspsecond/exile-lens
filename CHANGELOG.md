@@ -6,6 +6,8 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+## 0.4.1 - 2026-12-01
+
 ### Fixed
 - Esc presses are no longer written to the log; the README explains what Exile Lens reads and sends (Privacy).
 
