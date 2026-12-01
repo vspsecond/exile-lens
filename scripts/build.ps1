@@ -36,6 +36,8 @@ Push-Location "$root\src-tauri"
 try {
   # Bundled by tauri.release.conf.json next to the exe.
   Invoke-Step "app licences" { node "$root\scripts\third-party-licenses.mjs" app gen\THIRD-PARTY-LICENSES.txt }
+  # Only this build's installer may be copied out below.
+  Remove-Item "$root\src-tauri\target\release\bundle\nsis\*.exe" -ErrorAction SilentlyContinue
   Invoke-Step "tauri build" { npx --yes @tauri-apps/cli@2 build --config tauri.release.conf.json }
 } finally { Pop-Location }
 
