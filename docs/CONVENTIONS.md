@@ -172,7 +172,10 @@ Open markers:
 - `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test`
   must pass (CI runs them on Windows).
 - Versions and releases: see above (never edit the version by hand).
-- Logs never contain item text, clipboard text or other user data.
+- Logs never contain item text, clipboard text, key presses or other user
+  data. The keyboard hook only reacts to the keys it needs (Esc, overlay key,
+  Alt, Ctrl+wheel); nothing records, stores or shows what the user types,
+  not even behind a debug option.
 
 ## Automation (GitHub Actions)
 

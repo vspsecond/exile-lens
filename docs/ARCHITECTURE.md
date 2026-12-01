@@ -60,7 +60,7 @@ Upstream updates flow: SnosMe or kvan7 → the fork's `lite` branch (merge as to
 - **Hotkeys.**
   - Global shortcuts use `tauri-plugin-global-shortcut` (RegisterHotKey, as Electron's globalShortcut does). They are registered only while the matching game is focused.
   - `SendInput` handles key toggles and taps.
-  - A low-level hook (WH_KEYBOARD_LL / WH_MOUSE_LL in a dedicated thread) provides Alt-hold visibility, stash Ctrl+wheel scrolling, area tracking and key logging.
+  - A low-level hook (WH_KEYBOARD_LL / WH_MOUSE_LL in a dedicated thread) provides Alt-hold visibility, stash Ctrl+wheel scrolling, area tracking, Esc and the overlay key. Its events stay in memory: key presses are never logged, stored or shown (upstream's "Record all key presses" debug option is removed).
   - Keep the "one action per key press" rule.
 - **Clipboard.**
   - Uses `clipboard-win`.

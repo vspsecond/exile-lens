@@ -38,7 +38,6 @@ pub struct HostConfig {
     pub game_config: Option<String>,
     pub stash_scroll: bool,
     pub overlay_key: String,
-    pub log_keys: bool,
     pub window_title: String,
     pub language: String,
     /// PoE 2 only (ms before the first clipboard poll).

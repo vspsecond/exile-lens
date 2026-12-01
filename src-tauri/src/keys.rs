@@ -224,22 +224,6 @@ pub fn is_mod_key(key: &str) -> bool {
     key == "Ctrl" || key == "Shift" || key == "Alt"
 }
 
-/// Name of a virtual-key code as reported by the low-level hook, for key
-/// logging. Same as `vk_to_key`, plus the left/right modifier codes the hook
-/// reports, named like uiohook does (`UiohookToName`).
-pub fn vk_to_log_name(vk: Vk) -> Option<&'static str> {
-    match vk {
-        0xA0 => Some("Shift"),
-        0xA1 => Some("ShiftRight"),
-        0xA2 => Some("Ctrl"),
-        0xA3 => Some("CtrlRight"),
-        0xA4 => Some("Alt"),
-        0xA5 => Some("AltRight"),
-        0x5B => Some("Meta"),
-        _ => vk_to_key(vk),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -535,8 +519,5 @@ mod tests {
     fn mod_keys() {
         assert!(is_mod_key("Ctrl") && is_mod_key("Shift") && is_mod_key("Alt"));
         assert!(!is_mod_key("ctrl") && !is_mod_key("Meta") && !is_mod_key("C"));
-        assert_eq!(vk_to_log_name(0xA3), Some("CtrlRight"));
-        assert_eq!(vk_to_log_name(65), Some("A"));
-        assert_eq!(vk_to_log_name(0xFF), None);
     }
 }

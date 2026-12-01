@@ -266,12 +266,7 @@ async fn start_game(
                 if !cfg.window_title.is_empty() {
                     tracker.set_title(game, &cfg.window_title);
                 }
-                shortcuts.update_actions(
-                    cfg.shortcuts,
-                    cfg.stash_scroll,
-                    cfg.log_keys,
-                    cfg.restore_clipboard,
-                );
+                shortcuts.update_actions(cfg.shortcuts, cfg.stash_scroll, cfg.restore_clipboard);
                 shortcuts.update_delay(cfg.initial_delay);
                 game_config
                     .read_config(cfg.game_config.as_deref().unwrap_or(""))

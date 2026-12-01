@@ -13,7 +13,8 @@
 //!   `MAIN->CLIENT::item-text` to last-active, then focus overlay if asked).
 //! - Ctrl+wheel stash tab scrolling (`stash_scroll`) using the input hook and
 //!   the game's bounds (`isStashArea`).
-//! - Key logging when `log_keys`.
+//! - Key presses are never logged or stored: the hook's events only drive
+//!   stash scrolling here.
 //!
 //! The plugin's handler runs on the event-loop thread: it only spawns a task.
 //! The app must install `tauri_plugin_global_shortcut::Builder::new().build()`.
@@ -80,7 +81,6 @@ impl Shortcuts {
         &self,
         actions: Vec<ShortcutAction>,
         stash_scroll: bool,
-        log_keys: bool,
         restore_clipboard: bool,
     ) {
         let inner = &self.inner;
@@ -94,7 +94,6 @@ impl Shortcuts {
         {
             let mut settings = inner.settings.lock();
             settings.stash_scroll = stash_scroll;
-            settings.log_keys = log_keys;
             settings.actions = filtered.actions;
         }
         // Electron only picked up new actions on the next focus; we
@@ -122,7 +121,6 @@ impl Shortcuts {
 struct Settings {
     actions: Vec<ShortcutAction>,
     stash_scroll: bool,
-    log_keys: bool,
 }
 
 type Handler = Arc<dyn Fn() + Send + Sync>;
@@ -262,13 +260,6 @@ impl Inner {
     }
 
     async fn run_action(self: Arc<Self>, entry: ShortcutAction) {
-        if self.settings.lock().log_keys {
-            self.logger.write(&format!(
-                "debug [Shortcuts] Action type: {}",
-                action_type(&entry.action)
-            ));
-        }
-
         for key in keys_to_release(&entry.shortcut, entry.keep_mod_keys.unwrap_or(false)) {
             if let Some(vk) = keys::key_to_vk(&key) {
                 input::key_toggle(vk, false);
@@ -374,26 +365,6 @@ impl Inner {
 
     fn on_input(&self, event: InputEvent) {
         match event {
-            InputEvent::KeyDown {
-                vk,
-                ctrl,
-                alt,
-                shift,
-            } => {
-                if self.settings.lock().log_keys {
-                    self.logger.write(&format!(
-                        "debug [Shortcuts] Keydown {}",
-                        event_to_string(vk, ctrl, shift, alt)
-                    ));
-                }
-            }
-            InputEvent::KeyUp { vk, .. } => {
-                if self.settings.lock().log_keys {
-                    let name = keys::vk_to_log_name(vk).unwrap_or("not_supported_key");
-                    self.logger
-                        .write(&format!("debug [Shortcuts] Keyup {name}"));
-                }
-            }
             InputEvent::Wheel {
                 x,
                 y,
@@ -416,7 +387,10 @@ impl Inner {
                     }
                 }
             }
-            InputEvent::MouseMove { .. } | InputEvent::MouseDown { .. } => {}
+            InputEvent::KeyDown { .. }
+            | InputEvent::KeyUp { .. }
+            | InputEvent::MouseMove { .. }
+            | InputEvent::MouseDown { .. } => {}
         }
     }
 }
@@ -736,26 +710,6 @@ pub fn is_stash_area(x: i32, y: i32, bounds: Option<Rect>, ui_sidebar_width: i32
     }
     let (y, top, h) = (y as f64, b.y as f64, b.height as f64);
     y > top + h * 154.0 / 1600.0 && y < top + h * 1192.0 / 1600.0
-}
-
-/// `eventToString` for key logging.
-pub fn event_to_string(vk: Vk, ctrl: bool, shift: bool, alt: bool) -> String {
-    let Some(code) = keys::vk_to_log_name(vk) else {
-        return "not_supported_key".into();
-    };
-    if code == "Shift" || code == "Alt" || code == "Ctrl" {
-        return code.into();
-    }
-    match (ctrl, shift, alt) {
-        (true, true, true) => format!("Ctrl + Shift + Alt + {code}"),
-        (_, true, true) => format!("Shift + Alt + {code}"),
-        (true, true, _) => format!("Ctrl + Shift + {code}"),
-        (true, _, true) => format!("Ctrl + Alt + {code}"),
-        (_, _, true) => format!("Alt + {code}"),
-        (true, _, _) => format!("Ctrl + {code}"),
-        (_, true, _) => format!("Shift + {code}"),
-        _ => code.into(),
-    }
 }
 
 /// Electron's `screen.getCursorScreenPoint()` is in DIP; the renderer compares
@@ -1143,27 +1097,6 @@ mod tests {
         });
         assert!(is_stash_area(150, 400, off, 370));
         assert!(!is_stash_area(150, 140, off, 370));
-    }
-
-    #[test]
-    fn key_event_strings() {
-        assert_eq!(event_to_string(65, false, false, false), "A");
-        assert_eq!(event_to_string(65, true, false, false), "Ctrl + A");
-        assert_eq!(
-            event_to_string(65, true, true, true),
-            "Ctrl + Shift + Alt + A"
-        );
-        assert_eq!(event_to_string(65, false, true, true), "Shift + Alt + A");
-        assert_eq!(event_to_string(17, true, false, false), "Ctrl");
-        assert_eq!(event_to_string(0xA2, true, false, false), "Ctrl");
-        assert_eq!(
-            event_to_string(0xA3, true, false, false),
-            "Ctrl + CtrlRight"
-        );
-        assert_eq!(
-            event_to_string(0xFF, true, false, false),
-            "not_supported_key"
-        );
     }
 
     #[test]
