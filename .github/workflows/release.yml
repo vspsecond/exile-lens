@@ -183,7 +183,8 @@ jobs:
           $out = "$env:RUNNER_TEMP/out"
           $files = "Exile.Lens_${env:VERSION}_x64-setup.exe", "Exile.Lens_${env:VERSION}_x64-portable.zip"
           $lines = foreach ($f in $files) { "$((Get-FileHash -Algorithm SHA256 "$out/$f").Hash.ToLower())  $f" }
-          $lines | Set-Content -Encoding utf8NoBOM "$out/SHA256SUMS.txt"
+          # LF line endings, so `sha256sum -c SHA256SUMS.txt` works everywhere.
+          [IO.File]::WriteAllText("$out/SHA256SUMS.txt", (($lines -join "`n") + "`n"))
           Get-Content "$out/SHA256SUMS.txt"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
