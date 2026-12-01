@@ -177,8 +177,11 @@ Open markers:
   Alt, Ctrl+wheel); nothing records, stores or shows what the user types,
   not even behind a debug option. Enforced in code: `InputEvent` has no
   `Debug`/`Display`/`Serialize`, and `tests/privacy.rs` fails on any log
-  statement that mentions a key press. README "Privacy" says the same to
-  users: keep it true.
+  statement that mentions a key press.
+- `PRIVACY.md` is our privacy policy (also on the download page as
+  `privacy.html`). A change in what the app reads, stores or sends (a new
+  host in `proxy.rs`, a new file, a new kind of log line) updates it in the
+  same PR, with its "Last updated" date.
 
 ## Automation (GitHub Actions)
 

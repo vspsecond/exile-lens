@@ -11,7 +11,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['site/**', 'src-tauri/icons/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'PRIVACY.md', 'src-tauri/icons/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

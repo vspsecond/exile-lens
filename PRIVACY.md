@@ -1,0 +1,102 @@
+# Privacy Policy
+
+Last updated: 1 December 2026
+
+This policy covers the Exile Lens app (installer and portable version), its
+download page and its auto-update. Exile Lens is a free, open-source price
+check overlay for Path of Exile 1 and 2, made by vspsecond. It is a fan-made
+tool, not affiliated with or endorsed by Grinding Gear Games.
+
+## In short
+
+- We collect **no** personal data. There are no accounts, no analytics, no
+  telemetry, no ads and no tracking.
+- We run **no servers**. Nothing the app does is sent to us.
+- The app **never records, stores or sends the keys you press**.
+- Everything stays on your PC, except the requests a price check needs,
+  which go straight to the services listed below.
+
+## Your keyboard and mouse
+
+To react to a few keys while you play, Exile Lens uses a keyboard and mouse
+hook, as Awakened PoE Trade and Exiled Exchange 2 do. Windows passes every
+key press to such a hook. Exile Lens only acts on these:
+
+- Esc: closes an open price check
+- the overlay key and your hotkeys (price check, chat commands)
+- Alt: hold it to hide the overlay
+- Ctrl + mouse wheel: switches stash tabs
+
+Every other key press is ignored on the spot. Key presses are never written
+to a log or a file, never shown and never sent anywhere, also not in debug
+builds or behind any option. This is enforced in the code: the key event
+type cannot be printed, and an automated check fails the build if a log line
+mentions a key press (`src-tauri/src/input.rs`, `src-tauri/tests/privacy.rs`).
+
+## Your clipboard
+
+Only when you press a price-check hotkey, Exile Lens copies the item under
+the cursor (Ctrl+C), reads that text and then puts back what was on your
+clipboard before. Text that is not a Path of Exile item is ignored. The item
+text is used for the price check only and is never logged or saved.
+
+## What stays on your PC
+
+In `%APPDATA%\com.vspsecond.exile-lens\`:
+
+- your settings (`poe1\config.json`, `poe2\config.json`), including the
+  account name you may enter to mark your own listings; it is only compared
+  on your PC and never sent;
+- `exile-lens.log`: app events such as start-up, errors and which service
+  answered. It never contains item text, clipboard text or key presses and
+  is replaced on every start;
+- `trade-browser\`: browser data of the trade window you can open from a
+  price check (for example your pathofexile.com sign-in, if you sign in
+  there).
+
+The app reads the game's `production_Config.ini` for your key bindings. It
+does not read or change game memory or game files.
+
+Uninstalling removes the app, and the uninstaller can delete this folder
+too. For the portable version, delete its folder and the one above.
+
+## Services the app talks to
+
+Each request goes directly from your PC to the service; price-check
+requests identify themselves as Exile Lens. Like any website, these services
+see your IP address, and their own privacy policies apply.
+
+| Service | When | What it receives |
+|---|---|---|
+| pathofexile.com (Grinding Gear Games) | price check, league list, trade window | the search built from the item you check |
+| poe.ninja | on start and while running | requests for current prices |
+| poeprices.info | price prediction for rare items (PoE 1 and 2) | the item text of that item |
+| api.exiledexchange2.dev | PoE 2 prices | requests for current prices |
+| web.poecdn.com (game image server) | showing items | requests for item icons |
+| github.com | update check, every few hours | a request for the latest version file |
+
+Cookies that these services set are kept in memory for the running app and
+are not shared with any other service.
+
+## Auto-update
+
+An installed copy checks GitHub for a new version shortly after start and
+every 6 hours. It installs nothing without your click, and only an installer
+signed with our key. GitHub sees the request like any download.
+
+## The download page
+
+https://vspsecond.github.io/exile-lens/ is a static page hosted by GitHub
+Pages. We add no analytics or cookies; GitHub may log visits as described in
+its own privacy statement.
+
+## Changes to this policy
+
+If Exile Lens starts handling data differently, this policy changes in the
+same update, and the release notes say so. Earlier versions stay readable in
+the history of this file on GitHub.
+
+## Contact
+
+Questions or concerns: open an issue at
+https://github.com/vspsecond/exile-lens/issues.

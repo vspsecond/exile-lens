@@ -52,7 +52,8 @@ src-tauri/src/
 src-tauri/tests/   server and integration tests
 src-tauri/tauri.conf.json, tauri.release.conf.json, icons/ (source: icons/source/exile-lens.svg)
 static/            placeholder frontendDist
-site/              download page: index.html + build.mjs (latest release → GitHub Pages, pages.yml)
+site/              download page: index.html, privacy.html, style.css + build.mjs (GitHub Pages, pages.yml)
+PRIVACY.md         privacy policy (rendered to privacy.html on the download page)
 scripts/build.ps1  full build → exile-lens-build
 scripts/changelog.sh  CHANGELOG entries → next SemVer version, release notes (used by release.yml)
 scripts/status.sh  state of all repos (runs at the start of every Claude session)
