@@ -55,8 +55,13 @@ done
 
 if $have_gh; then
   for r in exile-lens awakened-poe-trade exiled-exchange-2; do
+    # Skip disabled workflows (e.g. upstream's Docs in a fork): their last run is history, not a problem.
+    active=$(timeout 20 gh workflow list -R "vspsecond/$r" --json name,state \
+      --jq '[.[] | select(.state == "active") | .name]' 2>/dev/null)
     runs=$(timeout 20 gh run list -R "vspsecond/$r" -L 10 --json workflowName,conclusion,status \
-      --jq '[group_by(.workflowName)[] | .[0] | "\(.workflowName)=\(if .status == "completed" then .conclusion else .status end)"] | join(", ")' 2>/dev/null)
+      --jq "${active:-null} as \$active | [group_by(.workflowName)[] | .[0]
+            | select(.workflowName as \$w | \$active == null or any(\$active[]; . == \$w))
+            | \"\(.workflowName)=\(if .status == \"completed\" then .conclusion else .status end)\"] | join(\", \")" 2>/dev/null)
     secret=$(timeout 20 gh secret list -R "vspsecond/$r" 2>/dev/null | grep -c '^BOT_TOKEN')
     prs=$(timeout 20 gh pr list -R "vspsecond/$r" --state open --json number,title --jq '.[] | "#\(.number) \(.title)"' 2>/dev/null)
     echo "  github $r: ${runs:-no runs}; BOT_TOKEN $([ "$secret" = 1 ] && echo set || echo MISSING)"
