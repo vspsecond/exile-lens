@@ -21,7 +21,7 @@ or the [latest release](https://github.com/vspsecond/exile-lens/releases/latest)
   offers *Install update* when a new version is out).
 - **Portable**: unzip anywhere and run `Exile Lens.exe`.
 
-The installer is not code-signed yet, so Windows SmartScreen may warn:
+The installer is not code-signed, so Windows SmartScreen may warn:
 choose *More info → Run anyway*.
 
 ### Verify a download
