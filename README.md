@@ -18,6 +18,10 @@ The installer is not code-signed, so Windows SmartScreen may warn: choose
 **More info → Run anyway**. Installed copies update themselves: when a new
 version is out, the tray icon gets a dot and its menu offers **Install update**.
 
+Every release is built by GitHub Actions from this repo and lists its SHA-256
+checksums (`SHA256SUMS.txt`). To check that a file really comes from here:
+`gh attestation verify "<downloaded file>" -R vspsecond/exile-lens`.
+
 ## Privacy
 
 No accounts, analytics or tracking, and key presses are never recorded or

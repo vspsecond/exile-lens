@@ -78,7 +78,7 @@ let downloads, meta
 if (rel && (setup || zip)) {
   const version = rel.tag_name.replace(/^v/, '')
   const button = (a, cls, label) => a
-    ? `<a class="btn ${cls}" href="${esc(a.browser_download_url)}">${label}<small>.${esc(a.name.split('.').pop())} · ${mb(a.size)}</small></a>`
+    ? `<a class="btn ${cls}" href="${esc(a.browser_download_url)}"${a.digest ? ` title="${esc(a.digest.replace(':', ' '))}"` : ''}>${label}<small>.${esc(a.name.split('.').pop())} · ${mb(a.size)}</small></a>`
     : ''
   downloads = `<div class="buttons">${button(setup, 'btn-primary', 'Installer')}${button(zip, 'btn-secondary', 'Portable')}</div>`
   meta = `v${esc(version)} · Windows 10/11 · <a href="${esc(rel.html_url)}">Release notes</a> · <a href="${repoUrl}">Source code</a> · <a href="privacy.html">Privacy</a>`

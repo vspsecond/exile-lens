@@ -190,9 +190,9 @@ Open markers:
 | Daily 05:00 UTC + manual | each fork, `upstream-sync.yml` | Mirror upstream `master` to the `upstream-sync` branch and keep one PR `upstream-sync → lite` ("Upstream: N new commits", label `upstream-sync`) listing the commits and the files that will conflict. Never changes `lite`: merging is done on request (`update-from-upstream` skill) |
 | Push / PR to `lite` | each fork, `lite-ci.yml` | `scripts/check.sh` + identity check |
 | After a fork push + daily 06:00 UTC | exile-lens, `bump-frontends.yml` | Move submodules to the forks' `lite` tips, commit, push |
-| Push / PR to `main` | exile-lens, `ci.yml` | rustfmt, clippy, tests, identity check (Windows) |
-| Mondays 04:00 UTC + manual | exile-lens, `deps.yml` | `cargo update`, test, commit if green |
-| Push to `main` | exile-lens, `release.yml` | CHANGELOG `[Unreleased]` has entries: commit `Release X.Y.Z`; untagged version: build, tag `vX.Y.Z`, publish installer + portable zip |
+| Push / PR to `main` + Mondays | exile-lens, `ci.yml` | rustfmt, clippy, tests, `cargo audit`, identity check |
+| Mondays 04:00 UTC + manual | exile-lens, `deps.yml` | `cargo update`, test, commit if green; move the GitHub Actions hash pins to their newest minor/patch release |
+| Push to `main` | exile-lens, `release.yml` | CHANGELOG `[Unreleased]` has entries: commit `Release X.Y.Z`; untagged version: build, tag `vX.Y.Z`, publish installer + portable zip, `latest.json`, `SHA256SUMS.txt` and build attestations |
 | After each Release run, `site/**` on `main` + manual | exile-lens, `pages.yml` | Rebuild the download page (https://vspsecond.github.io/exile-lens/) from the latest release and deploy it to GitHub Pages |
 | PR to `main` | exile-lens, `ci.yml` `changelog` | Warns when an app change has no CHANGELOG entry; prints the release it will make |
 

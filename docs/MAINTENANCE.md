@@ -23,10 +23,45 @@ table: `CONVENTIONS.md`.
   deleted from `lite` (listed in `scripts/trimmed-paths.txt`). They still
   exist on the mirrored `upstream-sync` branch, so keep any that shows up in
   the Actions tab disabled (APT's Docs is: it triggers on every branch).
-- The rules are enforced by the pre-commit hook and the CI identity check
-  (no rulesets or branch protection are set up).
+- The rules are enforced by the pre-commit hook and the CI identity check.
+  A ruleset "Protect default branch" on `main` (exile-lens) and `lite`
+  (forks) blocks force-pushes and deleting the branch; fast-forwards from
+  `land.sh` and the bots still go through.
+- Dependabot **alerts** are on in all three (e-mail on a vulnerable
+  dependency). Dependabot security *updates* stay off: they would commit as
+  a bot (`deps.yml` updates as vspsecond instead).
 - Pull requests from other people's forks run CI without secrets
   (`pull_request`, never `pull_request_target`), so `BOT_TOKEN` cannot leak.
+
+## Supply chain (automatic)
+
+- Every `uses:` in `.github/workflows` names a commit hash with the version
+  as a comment (`actions/checkout@<sha> # v6.1.0`), so a moved or hijacked
+  tag cannot change a build. `deps.yml` moves them weekly to the newest
+  release of the same major version (`scripts/update-action-pins.sh`) and
+  pushes as vspsecond; a new major version is a manual change.
+- `ci.yml` runs `cargo audit` (RustSec advisories) on every push and PR and
+  every Monday, so a new advisory fails CI even without code changes.
+- Each release carries `SHA256SUMS.txt` and a GitHub build attestation for
+  the installer and the zip. Anyone can check a download with
+  `gh attestation verify <file> -R vspsecond/exile-lens`. The download page
+  shows the SHA-256 as the buttons' tooltip.
+
+## Code signing (SignPath, needs the owner)
+
+Free for open-source projects; removes the SmartScreen warning and most
+antivirus false alarms. Steps for vspsecond:
+
+1. Turn on two-factor authentication on the GitHub account (required).
+2. Apply at https://signpath.org (SignPath Foundation, "Apply for free code
+   signing"): project `vspsecond/exile-lens`, MIT, built by GitHub Actions
+   (`release.yml`), download page and `PRIVACY.md` as the privacy policy.
+3. After approval: install the SignPath GitHub App on `exile-lens`, and
+   store `SIGNPATH_API_TOKEN` plus the organization id, project slug and
+   signing policy slug they give you as repo secrets.
+4. Ask Claude to add the signing step: `release.yml` submits the installer
+   and the exe to SignPath before the updater signature and the checksums,
+   and the site gets the code signing policy page SignPath asks for.
 
 ## Auto-update signing key
 

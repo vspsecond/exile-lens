@@ -25,7 +25,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       version: ${{ steps.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
       - id: plan
@@ -53,7 +53,7 @@ jobs:
     if: needs.plan.outputs.mode == 'prepare'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: main
           # This push starts the build run below.
@@ -78,11 +78,11 @@ jobs:
     steps:
       # npm ci runs install scripts: no token in this checkout (the forks
       # are public, so the submodules need none).
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           submodules: true
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
       - name: Build both UIs
@@ -95,7 +95,7 @@ jobs:
           done
           # Without these, PoE 2 price checks fail.
           test -f frontends/poe2/renderer/dist/data/en/items-ref.index.bin
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-dist
           path: |
@@ -107,23 +107,31 @@ jobs:
     needs: [plan, ui]
     if: needs.plan.outputs.mode == 'build'
     runs-on: windows-latest
+    permissions:
+      contents: write
+      # Build provenance: GitHub signs a statement that these files were
+      # built by this workflow from this commit (gh attestation verify).
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       # The build runs crate build scripts: BOT_TOKEN only reaches Publish.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           submodules: true
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ui-dist
           path: frontends
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - name: Build
@@ -169,6 +177,19 @@ jobs:
             }
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$out/latest.json"
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP/out"
+          $files = "Exile.Lens_${env:VERSION}_x64-setup.exe", "Exile.Lens_${env:VERSION}_x64-portable.zip"
+          $lines = foreach ($f in $files) { "$((Get-FileHash -Algorithm SHA256 "$out/$f").Hash.ToLower())  $f" }
+          $lines | Set-Content -Encoding utf8NoBOM "$out/SHA256SUMS.txt"
+          Get-Content "$out/SHA256SUMS.txt"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/out/Exile.Lens_${{ env.VERSION }}_x64-setup.exe
+            ${{ runner.temp }}/out/Exile.Lens_${{ env.VERSION }}_x64-portable.zip
       - name: Publish v${{ env.VERSION }}
         shell: pwsh
         env:
@@ -177,7 +198,7 @@ jobs:
           GH_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           $out = "$env:RUNNER_TEMP/out"
-          $assets = @("$out/Exile.Lens_${env:VERSION}_x64-setup.exe", "$out/Exile.Lens_${env:VERSION}_x64-portable.zip")
+          $assets = @("$out/Exile.Lens_${env:VERSION}_x64-setup.exe", "$out/Exile.Lens_${env:VERSION}_x64-portable.zip", "$out/SHA256SUMS.txt")
           if (Test-Path "$out/latest.json") { $assets += "$out/latest.json" }
           gh release create "v$env:VERSION" @assets --target "$env:GITHUB_SHA" `
             --title "Exile Lens $env:VERSION" --notes-file "$out/notes.md"

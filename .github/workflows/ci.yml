@@ -8,6 +8,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Weekly, so a new RustSec advisory shows up even when nothing changes.
+  schedule:
+    - cron: '0 5 * * 1'
 
 permissions:
   contents: read
@@ -25,7 +28,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
       - env:
@@ -38,6 +41,21 @@ jobs:
           fi
           echo "Release after merge: $(bash scripts/changelog.sh plan)"
 
+  # Known vulnerabilities in the Rust crates (RustSec). Fails on a
+  # vulnerability; "unmaintained" notices are only listed.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: cargo-audit
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit --file src-tauri/Cargo.lock
+
   rust:
     # The core is Win32-only.
     runs-on: windows-latest
@@ -45,11 +63,11 @@ jobs:
       run:
         working-directory: src-tauri
     steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - run: cargo fmt --check
