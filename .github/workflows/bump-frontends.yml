@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # The newest main, not the commit this run was queued at: a run
+          # waiting behind another bump would otherwise push a stale commit.
+          ref: main
           # Its push triggers CI here (a GITHUB_TOKEN push would not).
           token: ${{ secrets.BOT_TOKEN }}
           submodules: true
@@ -48,4 +51,10 @@ jobs:
           p1=$(git -C frontends/poe1 rev-parse --short=7 HEAD)
           p2=$(git -C frontends/poe2 rev-parse --short=7 HEAD)
           git commit -am "Bump frontends (poe1 $p1, poe2 $p2)"
-          git push origin HEAD:main
+          if ! git push origin HEAD:main; then
+            # Two fork pushes close together start two runs; the other one
+            # may already have pushed the same pins.
+            git fetch --quiet origin main
+            if git diff --quiet origin/main HEAD -- frontends; then echo "Already bumped by another run."; exit 0; fi
+            exit 1
+          fi
