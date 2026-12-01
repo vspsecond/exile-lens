@@ -6,6 +6,12 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+### Changed
+- Item names and mod text use the Exo 2 font: the game's Fontin and FrizQuadrata fonts may not be redistributed.
+
+### Fixed
+- The installer and portable zip include THIRD-PARTY-LICENSES.txt with the licences of the app and everything it bundles.
+
 ## 0.1.3 - 2026-11-30
 
 ### Updated
