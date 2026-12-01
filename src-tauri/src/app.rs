@@ -81,6 +81,7 @@ fn init_log() {
 }
 
 pub fn run() {
+    ignore_webview_env();
     init_log();
     log::info!("{PRODUCT} v{} starting", env!("CARGO_PKG_VERSION"));
     let mut builder = tauri::Builder::default();
@@ -109,6 +110,28 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// WebView2 reads `WEBVIEW2_*` environment variables in every app that uses
+/// it: extra browser flags (e.g. `--remote-debugging-port`, which would let
+/// another program on the PC drive the overlay), another runtime folder or
+/// data folder. Release builds drop them before any WebView starts; debug
+/// builds keep them for `scripts/test/overlay-test.ps1`.
+fn ignore_webview_env() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let names: Vec<_> = std::env::vars_os()
+        .map(|(name, _)| name)
+        .filter(|n| {
+            n.to_str()
+                .is_some_and(|n| n.to_ascii_uppercase().starts_with("WEBVIEW2_"))
+        })
+        .collect();
+    for name in names {
+        // Still single-threaded: nothing else reads the environment yet.
+        std::env::remove_var(name);
+    }
 }
 
 /// Debug builds only: `EXILE_LENS_SERVERS_ONLY=<data dir>` runs just the two

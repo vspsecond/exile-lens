@@ -6,6 +6,9 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+### Fixed
+- Security hardening: the overlay only runs its own code (Content-Security-Policy), and release builds ignore WebView2 debug settings from the environment.
+
 ## 0.4.1 - 2026-12-01
 
 ### Fixed

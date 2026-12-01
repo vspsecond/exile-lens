@@ -34,7 +34,7 @@ exile-lens/
     src/game_config.rs  read production_Config.ini / poe2_production_Config.ini (show-mods key)
     src/config_store.rs per-game config.json; one-time import from the existing lite apps' configs
     src/hardening.rs    navigation lock, open-external http(s) only, no Tauri IPC for page origins
-    tauri.conf.json     no capabilities granted to remote (localhost) origins; CSP
+    tauri.conf.json     no capabilities granted to remote (localhost) origins (the UI CSP comes from server.rs)
   frontends/poe1        git submodule → vspsecond/awakened-poe-trade (lite)
   frontends/poe2        git submodule → vspsecond/exiled-exchange-2 (lite)
   scripts/build.ps1     build both renderers (npm run build) → copy dist into src-tauri resources → cargo tauri build

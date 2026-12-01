@@ -16,8 +16,9 @@
 //! Security: the trust check (`is_trusted`) runs as a middleware in front of
 //! every route, before routing, so untrusted requests (incl. WebSocket
 //! upgrades) get a bare 403 and never reach a handler. Every response carries
-//! `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` and
-//! `Cross-Origin-Resource-Policy: same-origin`. The listen address must be
+//! `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+//! `Cross-Origin-Resource-Policy: same-origin` and a strict
+//! `Content-Security-Policy` ([`CONTENT_SECURITY_POLICY`]). The listen address must be
 //! `127.0.0.1`. Malformed WebSocket messages are ignored; messages are limited
 //! to [`MAX_WS_MESSAGE`] bytes.
 
@@ -334,8 +335,22 @@ async fn trust_layer(State(port): State<u16>, req: Request, next: Next) -> Respo
         header::HeaderName::from_static("cross-origin-resource-policy"),
         HeaderValue::from_static("same-origin"),
     );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+    );
     res
 }
+
+/// Defence in depth for the UIs: only their own bundled scripts run, and the
+/// page can only talk to this server (`/proxy`, `/config`, the WebSocket),
+/// even if trade data ever got markup into the page. Images may come from
+/// any https host (item icons of every realm's image server).
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; \
+    font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; \
+    frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; \
+    frame-ancestors 'self'";
 
 fn deny() -> Response {
     StatusCode::FORBIDDEN.into_response()

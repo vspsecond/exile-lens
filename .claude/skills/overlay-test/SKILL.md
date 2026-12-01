@@ -14,7 +14,9 @@ foreground window and aborts otherwise ("ABORT: foreground is not the test
 window..."). Ask the user to leave the PC alone for ~20 s and to close the
 real game first; never run it while PoE is running.
 
-1. Build: debug (`cargo build` in `src-tauri`) or the release portable exe.
+1. Build: debug (`cargo build` in `src-tauri`). Release builds ignore the
+   `WEBVIEW2_*` variables the test needs for remote debugging (`app.rs`
+   `ignore_webview_env`), so they cannot be driven by this test.
    The PoE 1 UI build must exist (`frontends/poe1/renderer/dist`, or pass
    `-StaticPoe1`).
 2. Kill stray instances (single-instance lock):
