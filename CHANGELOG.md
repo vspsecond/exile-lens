@@ -6,6 +6,8 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+## 0.4.0 - 2026-12-01
+
 ### Changed
 - The debug option "Record all key presses" is gone: Exile Lens never records, logs or shows the keys you press.
 
