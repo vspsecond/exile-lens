@@ -175,7 +175,10 @@ Open markers:
 - Logs never contain item text, clipboard text, key presses or other user
   data. The keyboard hook only reacts to the keys it needs (Esc, overlay key,
   Alt, Ctrl+wheel); nothing records, stores or shows what the user types,
-  not even behind a debug option.
+  not even behind a debug option. Enforced in code: `InputEvent` has no
+  `Debug`/`Display`/`Serialize`, and `tests/privacy.rs` fails on any log
+  statement that mentions a key press. README "Privacy" says the same to
+  users: keep it true.
 
 ## Automation (GitHub Actions)
 

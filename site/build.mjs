@@ -39,10 +39,10 @@ if (rel && (setup || zip)) {
     ? `<a class="btn ${cls}" href="${esc(a.browser_download_url)}">${label}<small>.${esc(a.name.split('.').pop())} · ${mb(a.size)}</small></a>`
     : ''
   downloads = `<div class="buttons">${button(setup, 'btn-primary', 'Installer')}${button(zip, 'btn-secondary', 'Portable')}</div>`
-  meta = `v${esc(version)} · Windows 10/11 · <a href="${esc(rel.html_url)}">Release notes</a> · <a href="${repoUrl}">Source code</a>`
+  meta = `v${esc(version)} · Windows 10/11 · <a href="${esc(rel.html_url)}">Release notes</a> · <a href="${repoUrl}">Source code</a> · <a href="${repoUrl}#privacy">Privacy</a>`
 } else {
   downloads = `<div class="buttons"><a class="btn btn-primary" href="${releasesUrl}">Releases</a></div>`
-  meta = `Windows 10/11 · <a href="${repoUrl}">Source code</a>`
+  meta = `Windows 10/11 · <a href="${repoUrl}">Source code</a> · <a href="${repoUrl}#privacy">Privacy</a>`
 }
 
 const values = { downloads, meta, pageUrl }

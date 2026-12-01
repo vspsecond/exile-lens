@@ -194,15 +194,6 @@ impl AreaTracker {
             shift,
         } = *ev
         {
-            log::info!(
-                "[{}] Esc down: tracking={} grab={:?} interactable={} game_active={} mods={}",
-                self.game.id(),
-                self.tracking.lock().is_some(),
-                *self.escape_hwnd.lock(),
-                overlay.is_interactable(),
-                overlay.is_game_active(),
-                ctrl || alt || shift,
-            );
             if !(ctrl || alt || shift) && self.escape_hwnd.lock().is_some() {
                 if overlay.is_interactable() {
                     // The overlay itself handles this Esc (back to the game,

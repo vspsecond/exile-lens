@@ -658,8 +658,6 @@ impl GameOverlay {
         else {
             return;
         };
-        #[cfg(debug_assertions)]
-        log::info!("[{}] (debug) key down vk={vk:#x}", self.game.id());
         let Some(hwnd) = self.hwnd() else { return };
         let Some(key) = crate::keys::vk_to_key(vk) else {
             return;
@@ -667,13 +665,6 @@ impl GameOverlay {
         let code = format_extra_command(key, ctrl, shift, alt);
         // Only keys typed into the overlay itself (never other apps' keys).
         let foreground = native::is_foreground(hwnd);
-        if code == "Escape" {
-            let interactable = self.machine.lock().is_interactable;
-            log::info!(
-                "[{}] Esc: overlay foreground={foreground} interactable={interactable}",
-                self.game.id()
-            );
-        }
         if !foreground {
             return;
         }

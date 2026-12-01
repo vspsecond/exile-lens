@@ -1,8 +1,18 @@
-//! AGENT A. Replaces uiohook-napi.
+//! Keyboard and mouse input. Replaces uiohook-napi (Awakened PoE Trade and
+//! Exiled Exchange 2 use the same kind of global hook).
+//!
+//! Privacy: like every low-level hook, Windows passes every key press to
+//! it. Exile Lens only reacts to Esc (closes an open price check), the
+//! overlay key, Alt (hold to hide the overlay) and Ctrl+mouse wheel (stash
+//! scrolling). Key presses are never logged, stored, sent to the UI or sent
+//! over the network: events live in memory for the moment they are checked
+//! (`InputEvent` cannot even be printed), and `tests/privacy.rs` guards it.
+//!
 //! - Low-level keyboard + mouse hooks (WH_KEYBOARD_LL / WH_MOUSE_LL) on a
 //!   dedicated thread with a message loop; events broadcast to subscribers.
 //!   Hook callbacks must return fast (never block) and always CallNextHookEx;
-//!   the hook never swallows input.
+//!   the only input held back is a plain Esc while a price check is open
+//!   over the game (`set_escape_grab`), so the game does not also get it.
 //! - `key_toggle` / `key_tap` via SendInput (virtual-key codes from keys.rs).
 //!   Injected events are flagged so our own hook can ignore them if needed.
 //!
@@ -21,7 +31,15 @@ use crate::keys::Vk;
 use std::sync::OnceLock;
 use tokio::sync::broadcast;
 
-#[derive(Debug, Clone, Copy)]
+/// One keyboard or mouse event from the low-level hooks.
+///
+/// Privacy: deliberately **no** `Debug`, `Display` or `Serialize`. A key
+/// event cannot be written to a log, a file or the UI by accident: the code
+/// that tries does not compile. Receivers (overlay, area_tracker,
+/// visibility, shortcuts) only check for the keys they need (Esc, the
+/// overlay key, Alt, Ctrl+wheel) and drop the event; nothing stores it.
+/// `tests/privacy.rs` also fails if a log line mentions a key press.
+#[derive(Clone, Copy)]
 pub enum InputEvent {
     KeyDown {
         vk: Vk,
@@ -86,18 +104,6 @@ pub fn start_hooks() -> broadcast::Sender<InputEvent> {
             let (tx, _) = broadcast::channel(1024);
             #[cfg(windows)]
             win::spawn_hook_thread();
-            #[cfg(all(windows, debug_assertions))]
-            std::thread::spawn(|| {
-                let mut last = 0;
-                loop {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                    let n = win::KB_CALLS.load(std::sync::atomic::Ordering::Relaxed);
-                    if n != last {
-                        log::info!("[input] (debug) keyboard hook calls: {n}");
-                        last = n;
-                    }
-                }
-            });
             tx
         })
         .clone()
@@ -340,10 +346,7 @@ mod win {
         ok
     }
 
-    pub static KB_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
     unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        KB_CALLS.fetch_add(1, Ordering::Relaxed);
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
             if kb.dwExtraInfo != IGNORED_INPUT_MARKER {
