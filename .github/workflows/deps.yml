@@ -18,9 +18,12 @@ jobs:
         shell: bash
         working-directory: src-tauri
     steps:
+      # cargo update, clippy and test run the new crates' build scripts:
+      # keep BOT_TOKEN out of the checkout and give it only to the push.
       - uses: actions/checkout@v6
         with:
-          token: ${{ secrets.BOT_TOKEN }}
+          ref: main
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -48,4 +51,6 @@ jobs:
             grep -E '^\s*(Updating|Adding|Removing|Downgrading) \S+ v' "$RUNNER_TEMP/update.log" | sed 's/^\s*//' | head -40 || true
           } > "$RUNNER_TEMP/msg.txt"
           git commit -F "$RUNNER_TEMP/msg.txt" Cargo.lock
-          git push origin HEAD:main
+          git push "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}

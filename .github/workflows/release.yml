@@ -76,9 +76,11 @@ jobs:
     if: needs.plan.outputs.mode == 'build'
     runs-on: ubuntu-latest
     steps:
+      # npm ci runs install scripts: no token in this checkout (the forks
+      # are public, so the submodules need none).
       - uses: actions/checkout@v6
         with:
-          token: ${{ secrets.BOT_TOKEN }}
+          persist-credentials: false
           submodules: true
       - uses: actions/setup-node@v6
         with:
@@ -108,9 +110,10 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
+      # The build runs crate build scripts: BOT_TOKEN only reaches Publish.
       - uses: actions/checkout@v6
         with:
-          token: ${{ secrets.BOT_TOKEN }}
+          persist-credentials: false
           submodules: true
       - uses: actions/download-artifact@v8
         with:

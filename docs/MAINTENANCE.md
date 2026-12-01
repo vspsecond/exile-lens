@@ -5,15 +5,15 @@ table: `CONVENTIONS.md`.
 
 ## Repo settings (all three)
 
-- Visibility: public (since 2026-11-30), so friends can download releases
+- Visibility: public (since 2026-11-30), so anyone can download releases
   without an account. No repo holds a token, password or personal data;
   secret scanning and push protection are on in all three and block a push
   that contains one. The forks are standalone repos, not GitHub forks:
   upstream stays a plain `upstream` remote.
-- `exile-lens` was re-created when it went public, with its history cleaned
-  of one local path. The old repo is kept private as `exile-lens-old`
-  (old PRs and Actions logs); a local mirror is in
-  `repo-backups/exile-lens-2026-11-30/`.
+- `exile-lens` was re-created when it went public, with a cleaned history.
+- Workflows that run third-party code (`npm ci`, crate build scripts) never
+  get `BOT_TOKEN` in their checkout (`persist-credentials: false`); it is
+  passed only to the step that pushes or publishes.
 - Default branch: `main` (exile-lens), `lite` (forks).
 - Actions: enabled; "Allow GitHub Actions to create and approve pull
   requests" on (the sync PRs).
