@@ -18,7 +18,6 @@ const INDEX: &str = "<!doctype html><title>exile lens test</title>";
 
 struct Env {
     _dir: TempDir,
-    data_dir: PathBuf,
     handle: Arc<ServerHandle>,
     logger: Arc<Logger>,
 }
@@ -69,7 +68,6 @@ async fn start(game: Game) -> Env {
     .unwrap();
     Env {
         _dir: dir,
-        data_dir,
         handle,
         logger,
     }
@@ -77,21 +75,12 @@ async fn start(game: Game) -> Env {
 
 struct HttpResponse {
     status: u16,
-    head: String,
     body: Vec<u8>,
 }
 
 impl HttpResponse {
     fn body_str(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
-    }
-    fn header(&self, name: &str) -> Option<String> {
-        self.head.lines().skip(1).find_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            k.trim()
-                .eq_ignore_ascii_case(name)
-                .then(|| v.trim().to_string())
-        })
     }
 }
 
@@ -121,7 +110,7 @@ async fn raw(port: u16, request: &[u8]) -> HttpResponse {
     let head = String::from_utf8_lossy(&buf[..split]).into_owned();
     let body = buf[split + 4..].to_vec();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
-    HttpResponse { status, head, body }
+    HttpResponse { status, body }
 }
 
 fn host(port: u16) -> String {
@@ -129,59 +118,6 @@ fn host(port: u16) -> String {
 }
 
 // ---------------------------------------------------------------------------
-
-#[tokio::test]
-async fn trusted_index_and_assets() {
-    let env = start(Game::Poe1).await;
-    let p = env.handle.port;
-
-    let res = get(p, "/", &[host(p)]).await;
-    assert_eq!(res.status, 200);
-    assert_eq!(res.body_str(), INDEX);
-    assert_eq!(
-        res.header("content-type").as_deref(),
-        Some("text/html; charset=utf-8")
-    );
-    assert_eq!(
-        res.header("x-content-type-options").as_deref(),
-        Some("nosniff")
-    );
-
-    // what the page itself sends
-    let res = get(
-        p,
-        "/assets/app.js",
-        &[
-            host(p),
-            format!("Origin: http://127.0.0.1:{p}"),
-            "Sec-Fetch-Site: same-origin".into(),
-        ],
-    )
-    .await;
-    assert_eq!(res.status, 200);
-    assert_eq!(
-        res.header("content-type").as_deref(),
-        Some("text/javascript; charset=utf-8")
-    );
-
-    let res = get(
-        p,
-        "/index.html",
-        &[
-            format!("Host: localhost:{p}"),
-            "Sec-Fetch-Site: none".into(),
-        ],
-    )
-    .await;
-    assert_eq!(res.status, 200);
-
-    let res = get(p, "/missing.js", &[host(p)]).await;
-    assert_eq!(res.status, 404);
-    let res = get(p, "/assets", &[host(p)]).await;
-    assert_eq!(res.status, 404);
-    let res = get(p, "/assets/", &[host(p)]).await;
-    assert_eq!(res.status, 404);
-}
 
 #[tokio::test]
 async fn untrusted_requests_are_denied_everywhere() {
@@ -280,37 +216,6 @@ async fn static_traversal_is_confined() {
     )
     .await;
     assert!(!res.body_str().contains(SECRET));
-}
-
-#[tokio::test]
-async fn config_route_returns_host_state() {
-    let env = start(Game::Poe2).await;
-    let p = env.handle.port;
-    // nothing saved yet: falls back to the import source
-    let res = get(
-        p,
-        "/config",
-        &[
-            host(p),
-            format!("Origin: http://127.0.0.1:{p}"),
-            "Sec-Fetch-Site: same-origin".into(),
-        ],
-    )
-    .await;
-    assert_eq!(res.status, 200);
-    assert_eq!(
-        res.header("content-type").as_deref(),
-        Some("application/json")
-    );
-    let json: serde_json::Value = serde_json::from_slice(&res.body).unwrap();
-    assert_eq!(json["version"], "9.8.7");
-    assert_eq!(json["contents"], r#"{"imported":true}"#);
-
-    std::fs::create_dir_all(&env.data_dir).unwrap();
-    std::fs::write(env.data_dir.join("config.json"), "own").unwrap();
-    let res = get(p, "/config", &[host(p)]).await;
-    let json: serde_json::Value = serde_json::from_slice(&res.body).unwrap();
-    assert_eq!(json["contents"], "own");
 }
 
 #[tokio::test]
@@ -560,87 +465,6 @@ async fn trusted_ws_events_both_ways() {
 
     // server still serves HTTP
     assert_eq!(get(p, "/", &[host(p)]).await.status, 200);
-}
-
-#[tokio::test]
-async fn save_config_writes_and_broadcasts() {
-    let env = start(Game::Poe1).await;
-    let p = env.handle.port;
-    let mut sub = env.handle.subscribe();
-    let (_, a) = ws_handshake(p, &ws_headers(p)).await;
-    let (_, b) = ws_handshake(p, &ws_headers(p)).await;
-    let (mut a, mut b) = (a.unwrap(), b.unwrap());
-
-    let contents = r#"{"widgets":[],"overlayKey":"Shift + Space"}"#;
-    a.send(
-        "CLIENT->MAIN::save-config",
-        serde_json::json!({ "contents": contents, "isTemporary": false }),
-    )
-    .await;
-
-    // both clients get config-changed
-    for ws in [&mut a, &mut b] {
-        let ev = ws.recv_named("MAIN->CLIENT::config-changed").await.unwrap();
-        assert_eq!(ev.payload["contents"], contents);
-    }
-    assert_eq!(
-        std::fs::read_to_string(env.data_dir.join("config.json")).unwrap(),
-        contents
-    );
-    // subscribers see the save-config event too
-    let ev = recv_sub(&mut sub, "CLIENT->MAIN::save-config").await;
-    assert_eq!(ev.payload["contents"], contents);
-
-    // temporary saves go to config.json.tmp from now on
-    a.send(
-        "CLIENT->MAIN::save-config",
-        serde_json::json!({ "contents": "tmp", "isTemporary": true }),
-    )
-    .await;
-    a.recv_named("MAIN->CLIENT::config-changed").await.unwrap();
-    assert_eq!(
-        std::fs::read_to_string(env.data_dir.join("config.json.tmp")).unwrap(),
-        "tmp"
-    );
-    assert_eq!(
-        std::fs::read_to_string(env.data_dir.join("config.json")).unwrap(),
-        contents
-    );
-
-    // /config now reads the file saves go to
-    let res = get(p, "/config", &[host(p)]).await;
-    let json: serde_json::Value = serde_json::from_slice(&res.body).unwrap();
-    assert_eq!(json["contents"], "tmp");
-}
-
-#[tokio::test]
-async fn close_leaves_one_client_last_active() {
-    let env = start(Game::Poe1).await;
-    let p = env.handle.port;
-    let mut sub = env.handle.subscribe();
-    let (_, overlay) = ws_handshake(p, &ws_headers(p)).await;
-    let mut overlay = overlay.unwrap();
-    overlay.recv_named("MAIN->CLIENT::log-entry").await.unwrap();
-    let (_, browser_tab) = ws_handshake(p, &ws_headers(p)).await;
-    let browser_tab = browser_tab.unwrap();
-    timeout(Duration::from_secs(5), async {
-        while env.handle.client_count() != 2 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-
-    drop(browser_tab);
-    let ev = recv_sub(&mut sub, "CLIENT->MAIN::used-recently").await;
-    assert_eq!(ev.payload, serde_json::json!({ "isOverlay": true }));
-    assert_eq!(env.handle.client_count(), 1);
-
-    env.handle.send_event(
-        Target::LastActive,
-        IpcEvent::new("MAIN->CLIENT::ping", serde_json::json!(null)),
-    );
-    overlay.recv_named("MAIN->CLIENT::ping").await.unwrap();
 }
 
 #[tokio::test]

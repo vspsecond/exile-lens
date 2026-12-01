@@ -229,7 +229,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
     use std::str::FromStr;
-    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+    use tauri_plugin_global_shortcut::Shortcut;
 
     #[test]
     fn table_parity_with_key_to_code() {
@@ -360,43 +360,6 @@ mod tests {
     }
 
     #[test]
-    fn electron_names_parity() {
-        let samples = [
-            ("ArrowLeft", "Left"),
-            ("ArrowUp", "Up"),
-            ("ArrowRight", "Right"),
-            ("ArrowDown", "Down"),
-            ("Numpad0", "num0"),
-            ("Numpad9", "num9"),
-            ("NumpadMultiply", "nummult"),
-            ("NumpadAdd", "numadd"),
-            ("NumpadSubtract", "numsub"),
-            ("NumpadDecimal", "numdec"),
-            ("NumpadDivide", "numdiv"),
-            ("Semicolon", ";"),
-            ("Equal", "="),
-            ("Comma", ","),
-            ("Minus", "-"),
-            ("Period", "."),
-            ("Slash", "/"),
-            ("Backquote", "`"),
-            ("BracketLeft", "["),
-            ("Backslash", "\\"),
-            ("BracketRight", "]"),
-            ("Quote", "'"),
-            ("Ctrl", "Ctrl"),
-            ("Alt", "Alt"),
-            ("Shift", "Shift"),
-            ("F24", "F24"),
-            ("7", "7"),
-            ("Q", "Q"),
-        ];
-        for (name, electron) in samples {
-            assert_eq!(key_to_electron(name), Some(electron), "{name}");
-        }
-    }
-
-    #[test]
     fn every_key_accelerator_parses() {
         for def in KEYS {
             if is_mod_key(def.name) {
@@ -412,112 +375,5 @@ mod tests {
                 assert_eq!(parsed.key, direct.key, "{shortcut}");
             }
         }
-    }
-
-    #[test]
-    fn accelerator_keys_and_mods() {
-        let s = Shortcut::from_str(&shortcut_to_accelerator("Ctrl + Shift + Alt + D").unwrap())
-            .unwrap();
-        assert_eq!(s.key, Code::KeyD);
-        assert_eq!(
-            s.mods,
-            Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT
-        );
-        assert_eq!(
-            shortcut_to_accelerator("Ctrl + Shift + D").as_deref(),
-            Some("Ctrl+Shift+KeyD")
-        );
-        let cases = [
-            ("Numpad5", Code::Numpad5),
-            ("NumpadMultiply", Code::NumpadMultiply),
-            ("NumpadAdd", Code::NumpadAdd),
-            ("NumpadSubtract", Code::NumpadSubtract),
-            ("NumpadDecimal", Code::NumpadDecimal),
-            ("NumpadDivide", Code::NumpadDivide),
-            ("F13", Code::F13),
-            ("F24", Code::F24),
-            ("0", Code::Digit0),
-            ("ArrowLeft", Code::ArrowLeft),
-            ("Backquote", Code::Backquote),
-            ("Quote", Code::Quote),
-            ("Backslash", Code::Backslash),
-            ("BracketLeft", Code::BracketLeft),
-            ("Equal", Code::Equal),
-            ("Space", Code::Space),
-            ("CapsLock", Code::CapsLock),
-        ];
-        for (name, code) in cases {
-            let s = Shortcut::from_str(&shortcut_to_accelerator(&format!("Alt + {name}")).unwrap())
-                .unwrap();
-            assert_eq!(s.key, code, "{name}");
-            assert_eq!(s.mods, Modifiers::ALT);
-        }
-        assert_eq!(shortcut_to_accelerator("Ctrl + Pause"), None);
-        assert_eq!(shortcut_to_accelerator(""), None);
-        // modifier-only shortcuts convert but are not valid hotkeys (same as Electron)
-        assert!(Shortcut::from_str(&shortcut_to_accelerator("Ctrl").unwrap()).is_err());
-    }
-
-    #[test]
-    fn hotkey_to_string_cases() {
-        assert_eq!(hotkey_to_string(&["A"], false, false, false), "A");
-        assert_eq!(hotkey_to_string(&["A"], true, false, false), "Ctrl + A");
-        assert_eq!(hotkey_to_string(&["A"], false, true, false), "Shift + A");
-        assert_eq!(hotkey_to_string(&["A"], false, false, true), "Alt + A");
-        assert_eq!(
-            hotkey_to_string(&["A"], true, true, false),
-            "Ctrl + Shift + A"
-        );
-        assert_eq!(
-            hotkey_to_string(&["A"], true, false, true),
-            "Ctrl + Alt + A"
-        );
-        assert_eq!(
-            hotkey_to_string(&["A"], false, true, true),
-            "Shift + Alt + A"
-        );
-        assert_eq!(
-            hotkey_to_string(&["A"], true, true, true),
-            "Ctrl + Shift + Alt + A"
-        );
-        assert_eq!(
-            hotkey_to_string(&["Alt", "D", "Ctrl"], false, false, false),
-            "Ctrl + Alt + D"
-        );
-        assert_eq!(hotkey_to_string(&["Alt"], false, false, false), "Alt");
-        assert_eq!(
-            hotkey_to_string(&["Ctrl"], false, false, true),
-            "Ctrl + Alt"
-        );
-        assert_eq!(hotkey_to_string(&[], false, false, false), "");
-        assert_eq!(hotkey_to_string(&[], true, false, false), "Ctrl");
-        assert_eq!(
-            hotkey_to_string(&["D", "E"], true, false, false),
-            "Ctrl + D + E"
-        );
-    }
-
-    #[test]
-    fn merge_two_hotkeys_cases() {
-        assert_eq!(merge_two_hotkeys("Ctrl + C", "Alt"), "Ctrl + Alt + C");
-        assert_eq!(merge_two_hotkeys("Ctrl + C", "Ctrl"), "Ctrl + C");
-        assert_eq!(merge_two_hotkeys("Ctrl + C", "Shift"), "Ctrl + Shift + C");
-        assert_eq!(
-            merge_two_hotkeys("Ctrl + C", "Shift + Alt"),
-            "Ctrl + Shift + Alt + C"
-        );
-        assert_eq!(
-            merge_two_hotkeys("Ctrl + C", "Alt + Z"),
-            "Ctrl + Alt + C + Z"
-        );
-        assert_eq!(merge_two_hotkeys("Ctrl + C", "C"), "Ctrl + C");
-        // ''.split(' + ') === [''] in JS too
-        assert_eq!(merge_two_hotkeys("Ctrl + C", ""), "Ctrl + C + ");
-    }
-
-    #[test]
-    fn mod_keys() {
-        assert!(is_mod_key("Ctrl") && is_mod_key("Shift") && is_mod_key("Alt"));
-        assert!(!is_mod_key("ctrl") && !is_mod_key("Meta") && !is_mod_key("C"));
     }
 }

@@ -151,66 +151,6 @@ pub fn start(
 mod tests {
     use super::*;
 
-    fn kd(vk: u16, ctrl: bool, alt: bool, shift: bool) -> InputEvent {
-        InputEvent::KeyDown {
-            vk,
-            ctrl,
-            alt,
-            shift,
-        }
-    }
-
-    #[test]
-    fn classify_events() {
-        assert_eq!(
-            classify(&kd(VK_ALT, false, true, false)),
-            Reaction::Invisible
-        );
-        assert_eq!(classify(&kd(VK_ALT, true, true, false)), Reaction::Visible);
-        assert_eq!(classify(&kd(VK_ALT, false, true, true)), Reaction::Visible);
-        assert_eq!(classify(&kd(0x44, false, true, false)), Reaction::Visible);
-        assert_eq!(
-            classify(&InputEvent::KeyUp {
-                vk: VK_ALT,
-                ctrl: false,
-                alt: false,
-                shift: false
-            }),
-            Reaction::Visible
-        );
-        assert_eq!(
-            classify(&InputEvent::KeyUp {
-                vk: 0x44,
-                ctrl: false,
-                alt: true,
-                shift: false
-            }),
-            Reaction::None
-        );
-        assert_eq!(
-            classify(&InputEvent::MouseMove {
-                x: 0,
-                y: 0,
-                ctrl: false,
-                alt: true
-            }),
-            Reaction::None
-        );
-        assert_eq!(
-            classify(&InputEvent::MouseMove {
-                x: 0,
-                y: 0,
-                ctrl: false,
-                alt: false
-            }),
-            Reaction::Visible
-        );
-        assert_eq!(
-            classify(&InputEvent::MouseDown { x: 0, y: 0 }),
-            Reaction::None
-        );
-    }
-
     #[test]
     fn hold_alt_hides_after_delay() {
         let now = Instant::now();

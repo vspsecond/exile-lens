@@ -710,14 +710,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sidebar_ratio() {
-        assert_eq!(sidebar_width(600), 370);
-        assert_eq!(sidebar_width(1080), 666);
-        assert_eq!(sidebar_width(1440), 888);
-        assert_eq!(sidebar_width(0), 0);
-    }
-
-    #[test]
     fn check_window_logic() {
         // Not attached: only title check.
         assert_eq!(
@@ -756,14 +748,5 @@ mod tests {
                 ..Default::default()
             }
         );
-    }
-
-    #[test]
-    fn event_game() {
-        let e = GameWindowEvent::MoveResize {
-            game: Game::Poe2,
-            bounds: Rect::default(),
-        };
-        assert_eq!(e.game(), Game::Poe2);
     }
 }

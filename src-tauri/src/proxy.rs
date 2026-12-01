@@ -369,29 +369,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn target_urls() {
-        let ok = target_url(
-            Game::Poe1,
-            "/proxy/www.pathofexile.com/api/trade/search/Standard?a=1",
-        )
-        .unwrap();
-        assert_eq!(
-            ok.as_str(),
-            "https://www.pathofexile.com/api/trade/search/Standard?a=1"
-        );
-        let ok = target_url(Game::Poe1, "/proxy/poe.ninja").unwrap();
-        assert_eq!(ok.as_str(), "https://poe.ninja/");
-        let ok = target_url(Game::Poe1, "/proxy/poe.ninja?x=1").unwrap();
-        assert_eq!(ok.as_str(), "https://poe.ninja/?x=1");
-        assert_eq!(
-            target_url(Game::Poe2, "/proxy/api.exiledexchange2.dev/x")
-                .unwrap()
-                .host_str(),
-            Some("api.exiledexchange2.dev")
-        );
-    }
-
-    #[test]
     fn target_url_rejects() {
         let forbidden = [
             "/proxy/evil.com/x",

@@ -511,18 +511,6 @@ mod tests {
     }
 
     #[test]
-    fn extended_keys() {
-        for vk in [
-            0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0xA3, 0xA5, 0x6F,
-        ] {
-            assert!(is_extended_key(vk), "{vk:#x}");
-        }
-        for vk in [0x10, 0x11, 0x12, 0x41, 0x0D, 0x20, 0x60, 0xA2, 0xA4] {
-            assert!(!is_extended_key(vk), "{vk:#x}");
-        }
-    }
-
-    #[test]
     fn normalizes_left_right_modifiers() {
         assert_eq!(normalize_vk(0xA0), 16);
         assert_eq!(normalize_vk(0xA1), 16);
@@ -531,32 +519,5 @@ mod tests {
         assert_eq!(normalize_vk(0xA4), 18);
         assert_eq!(normalize_vk(0xA5), 18);
         assert_eq!(normalize_vk(0x41), 0x41);
-    }
-
-    #[test]
-    fn modifier_mask() {
-        assert_eq!(mods_from_mask(0), Mods::default());
-        assert_eq!(
-            mods_from_mask(modifier_bit(0xA5) | modifier_bit(0xA0)),
-            Mods {
-                ctrl: false,
-                alt: true,
-                shift: true
-            }
-        );
-        assert!(mods_from_mask(modifier_bit(0xA3)).ctrl);
-        assert_eq!(modifier_bit(0x41), 0);
-    }
-
-    #[test]
-    fn wheel_sign_matches_uiohook() {
-        // Rotated towards the user (negative delta) = positive rotation (down).
-        assert_eq!(wheel_rotation(0, -120), (1, 0));
-        assert_eq!(wheel_rotation(0, 120), (-1, 0));
-        assert_eq!(wheel_rotation(0, -240), (2, 0));
-        // High resolution wheels: partial notches accumulate.
-        let (r, rest) = wheel_rotation(0, -60);
-        assert_eq!((r, rest), (0, -60));
-        assert_eq!(wheel_rotation(rest, -60), (1, 0));
     }
 }

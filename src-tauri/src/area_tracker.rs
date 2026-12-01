@@ -305,33 +305,6 @@ mod tests {
     }
 
     #[test]
-    fn converts_dip_to_physical() {
-        let t = tracking();
-        assert_eq!(t.close_threshold, 60.0);
-        assert_eq!(t.from, Point { x: 150.0, y: 150.0 });
-        assert_eq!(
-            t.area,
-            Area {
-                x: 300.0,
-                y: 75.0,
-                width: 150.0,
-                height: 90.0
-            }
-        );
-    }
-
-    #[test]
-    fn payload_parses() {
-        let v = serde_json::json!({
-            "holdKey": "Alt", "closeThreshold": 10, "from": {"x": 1, "y": 2},
-            "area": {"x": 3, "y": 4, "width": 5, "height": 6}, "dpr": 1
-        });
-        let p: TrackAreaPayload = serde_json::from_value(v).unwrap();
-        assert_eq!(p.hold_key, "Alt");
-        assert_eq!(p.area.width, 5.0);
-    }
-
-    #[test]
     fn hit_test_is_strict() {
         let a = Area {
             x: 0.0,

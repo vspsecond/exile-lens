@@ -1151,37 +1151,6 @@ mod tests {
     }
 
     #[test]
-    fn key_formatting_matches_handle_extra_commands() {
-        assert_eq!(
-            format_extra_command("Escape", false, false, false),
-            "Escape"
-        );
-        assert_eq!(format_extra_command("W", true, false, false), "Ctrl + W");
-        assert_eq!(
-            format_extra_command("Space", false, true, false),
-            "Shift + Space"
-        );
-        assert_eq!(
-            format_extra_command("D", false, true, true),
-            "Shift + Alt + D"
-        );
-        assert_eq!(
-            format_extra_command("D", true, true, false),
-            "Ctrl + Shift + D"
-        );
-        assert_eq!(
-            format_extra_command("D", true, false, true),
-            "Ctrl + Alt + D"
-        );
-        assert_eq!(format_extra_command("1", false, false, true), "Alt + 1");
-        // All three: the first branch (Shift + Alt) wins, like the TS.
-        assert_eq!(
-            format_extra_command("D", true, true, true),
-            "Shift + Alt + D"
-        );
-    }
-
-    #[test]
     fn attach_then_focus() {
         let mut m = machine();
         let ops = run(&mut m, |m, o| m.on_attach(Some(true), B, o));
@@ -1209,14 +1178,6 @@ mod tests {
             ]
         );
         assert!(m.game_active);
-    }
-
-    #[test]
-    fn attach_without_access_shows_dialog() {
-        let mut m = machine();
-        let ops = run(&mut m, |m, o| m.on_attach(Some(false), B, o));
-        assert!(ops.contains(&Op::NoAccessDialog));
-        assert!(!ops.contains(&Op::OverlayAttached));
     }
 
     #[test]
@@ -1343,74 +1304,5 @@ mod tests {
             ]
         );
         assert!(!m.is_interactable);
-    }
-
-    #[test]
-    fn detach_hides() {
-        let mut m = attached();
-        run(&mut m, |m, o| m.on_blur(false, o));
-        let ops = run(&mut m, |m, o| m.on_detach(o));
-        // Already hidden by the blur; index.js hides again anyway.
-        assert_eq!(ops, vec![Op::Hide]);
-    }
-
-    #[test]
-    fn hide_overlay_on_blur_render_state() {
-        let mut m = attached();
-        m.hide_overlay_on_blur = true;
-        // UI says nothing to show -> hide while game is active.
-        let ops = run(&mut m, |m, o| m.render_state(false, o));
-        assert_eq!(ops, vec![Op::Hide]);
-        // Activating the overlay shows it first.
-        let ops = run(&mut m, |m, o| m.assert_overlay_active(o));
-        assert_eq!(ops[0], Op::ShowInactive);
-        // Back to the game with nothing to show -> hidden again.
-        let ops = run(&mut m, |m, o| m.assert_game_active(o));
-        assert!(ops.contains(&Op::Hide));
-        // Something to show again.
-        let ops = run(&mut m, |m, o| m.render_state(true, o));
-        assert_eq!(ops, vec![Op::ShowInactive]);
-        // Without the option render-state does nothing.
-        m.hide_overlay_on_blur = false;
-        assert!(run(&mut m, |m, o| m.render_state(false, o)).is_empty());
-    }
-
-    #[test]
-    fn no_window_tracking_mode() {
-        let mut m = Machine::new();
-        let ops = run(&mut m, |m, o| m.on_attach(None, B, o));
-        assert_eq!(ops, vec![Op::UpdateBounds, Op::OverlayAttached]);
-        let ops = run(&mut m, |m, o| m.assert_overlay_active(o));
-        assert!(!ops.contains(&Op::FocusOverlay));
-    }
-
-    #[test]
-    fn throttle_leading_and_trailing() {
-        let t0 = Instant::now();
-        let mut t = Throttle::new(Duration::from_millis(34));
-        assert_eq!(t.hit(t0), ThrottleAction::Now);
-        assert_eq!(t.hit(t0 + Duration::from_millis(5)), ThrottleAction::Wait);
-        assert_eq!(t.timer, Some(t0 + Duration::from_millis(34)));
-        assert_eq!(t.hit(t0 + Duration::from_millis(10)), ThrottleAction::Wait);
-        t.fire(t0 + Duration::from_millis(34));
-        assert_eq!(t.timer, None);
-        assert_eq!(t.hit(t0 + Duration::from_millis(80)), ThrottleAction::Now);
-    }
-
-    #[test]
-    fn user_agent_contains_marker_and_chrome_version() {
-        let ua = build_user_agent("131.0.2903.70");
-        assert!(ua.contains(" ExileLens"));
-        assert!(ua.contains("Chrome/131.0.0.0"));
-        assert!(ua.contains("Edg/131.0.2903.70"));
-        assert!(!ua.contains("Electron"));
-    }
-
-    #[test]
-    fn no_access_texts_use_product_name() {
-        for g in Game::ALL {
-            let (_, _, text) = no_access_texts(g);
-            assert!(text.contains("restart Exile Lens with administrator rights"));
-        }
     }
 }

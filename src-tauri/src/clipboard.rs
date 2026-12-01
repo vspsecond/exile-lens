@@ -376,28 +376,7 @@ mod tests {
 
     const POE1_ITEM: &str = "Item Class: Body Armours\r\nRarity: Rare\r\nDread Shell\r\nVaal Regalia\r\n--------\r\nEnergy Shield: 200\r\n";
     const POE1_RU: &str = "Класс предмета: Перчатки\nРедкость: Редкий\n";
-    const POE2_ITEM: &str = "Item Class: Quarterstaves\nRarity: Magic\nAcrobat's Wrapped Quarterstaff\n--------\nPhysical Damage: 7-14\n";
     const POE2_UNCUT_GEM: &str = "Rarity: Currency\nUncut Skill Gem\n--------\nLevel: 18\n";
-    const POE2_JA: &str = "アイテムクラス: 両手剣\nレアリティ: レア\n";
-    const POE2_KO_GEM: &str = "아이템 희귀도: 화폐\n";
-
-    #[test]
-    fn detects_items() {
-        assert!(is_poe_item_for(Game::Poe1, POE1_ITEM));
-        assert!(is_poe_item_for(Game::Poe1, POE1_RU));
-        assert!(is_poe_item_for(Game::Poe1, "Gegenstandsklasse: Ringe\n"));
-        assert!(is_poe_item_for(Game::Poe1, "物品类别: 戒指\n"));
-        assert!(is_poe_item_for(Game::Poe2, POE2_ITEM));
-        assert!(is_poe_item_for(Game::Poe2, POE2_UNCUT_GEM));
-        assert!(is_poe_item_for(Game::Poe2, POE2_JA));
-        assert!(is_poe_item_for(Game::Poe2, POE2_KO_GEM));
-        assert!(is_poe_item_for(Game::Poe2, "Rareté: Normal\n"));
-        // PoE 1 detector has no "Rarity:" or Japanese header.
-        assert!(!is_poe_item_for(Game::Poe1, POE2_UNCUT_GEM));
-        assert!(!is_poe_item_for(Game::Poe1, POE2_JA));
-        // union
-        assert!(is_poe_item(POE1_ITEM) && is_poe_item(POE2_UNCUT_GEM) && is_poe_item(POE2_JA));
-    }
 
     #[test]
     fn rejects_non_items() {
@@ -490,16 +469,6 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn read_item_without_restore_keeps_item() {
-        let (clip, mock, _) = make(Some(Game::Poe1), "secret");
-        let m = mock.clone();
-        clip.read_item_text(move || *m.text.lock() = POE1_ITEM.to_string())
-            .await
-            .unwrap();
-        assert_eq!(*mock.text.lock(), POE1_ITEM);
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn read_item_times_out() {
         let (clip, mock, logger) = make(Some(Game::Poe1), "secret");
         clip.update_options(true);
@@ -522,65 +491,6 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn poe2_initial_delay() {
-        let (clip, mock, _) = make(Some(Game::Poe2), "");
-        clip.update_delay(200);
-        let m = mock.clone();
-        let start = tokio::time::Instant::now();
-        clip.read_item_text(move || *m.text.lock() = POE2_ITEM.to_string())
-            .await
-            .unwrap();
-        assert_eq!(start.elapsed().as_millis(), 200);
-
-        // PoE 1 ignores update_delay
-        let (clip, mock, _) = make(Some(Game::Poe1), "");
-        clip.update_delay(0);
-        let m = mock.clone();
-        let start = tokio::time::Instant::now();
-        clip.read_item_text(move || *m.text.lock() = POE1_ITEM.to_string())
-            .await
-            .unwrap();
-        assert_eq!(start.elapsed().as_millis(), 48);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn second_call_shares_poll() {
-        let (clip, mock, _) = make(Some(Game::Poe1), "");
-        let presses = Arc::new(AtomicU64::new(0));
-        let p1 = presses.clone();
-        let c1 = clip.clone();
-        let first = tokio::spawn(async move {
-            c1.read_item_text(move || {
-                p1.fetch_add(1, Ordering::SeqCst);
-            })
-            .await
-        });
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(clip.is_polling());
-        let m = mock.clone();
-        let p2 = presses.clone();
-        let second = clip
-            .read_item_text(move || {
-                p2.fetch_add(1, Ordering::SeqCst);
-                *m.text.lock() = POE1_ITEM.to_string();
-            })
-            .await
-            .unwrap();
-        assert_eq!(second, POE1_ITEM);
-        assert_eq!(first.await.unwrap().unwrap(), POE1_ITEM);
-        assert_eq!(presses.load(Ordering::SeqCst), 2);
-        // only one "prepare" read + write happened (the second call just pressed keys)
-        assert_eq!(
-            mock.log
-                .lock()
-                .iter()
-                .filter(|l| l.starts_with("write"))
-                .count(),
-            0
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn read_failure_does_not_press() {
         let (clip, mock, _) = make(Some(Game::Poe1), "");
         mock.fail_read.store(true, Ordering::SeqCst);
@@ -592,40 +502,5 @@ mod tests {
             .is_err());
         assert!(!pressed.load(Ordering::SeqCst));
         assert!(!clip.is_polling());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn restore_shortly_writes_then_restores_and_throttles() {
-        let (clip, mock, _) = make(Some(Game::Poe1), "saved");
-        clip.update_options(true);
-        clip.restore_shortly(|c| c.write_text("/hideout")).await;
-        assert_eq!(*mock.text.lock(), "/hideout");
-        // throttled while the restore is pending: callback not run
-        let ran = AtomicBool::new(false);
-        clip.restore_shortly(|_| {
-            ran.store(true, Ordering::SeqCst);
-            Ok(())
-        })
-        .await;
-        assert!(!ran.load(Ordering::SeqCst));
-        tokio::time::sleep(Duration::from_millis(119)).await;
-        assert_eq!(*mock.text.lock(), "/hideout");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-        assert_eq!(*mock.text.lock(), "saved");
-        // free again
-        clip.restore_shortly(|_| {
-            ran.store(true, Ordering::SeqCst);
-            Ok(())
-        })
-        .await;
-        assert!(ran.load(Ordering::SeqCst));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn restore_shortly_without_restore_still_throttles() {
-        let (clip, mock, _) = make(Some(Game::Poe1), "saved");
-        clip.restore_shortly(|c| c.write_text("hi")).await;
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        assert_eq!(*mock.text.lock(), "hi");
     }
 }

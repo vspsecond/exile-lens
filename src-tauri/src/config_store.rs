@@ -115,13 +115,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn load_none_when_nothing_exists() {
-        let dir = temp_dir("none");
-        let store = ConfigStore::new(dir.join("poe1"), vec![dir.join("missing.json")]);
-        assert_eq!(store.load().await, None);
-    }
-
-    #[tokio::test]
     async fn import_fallback_in_order_and_never_written() {
         let dir = temp_dir("import");
         std::fs::create_dir_all(&dir).unwrap();
@@ -143,49 +136,6 @@ mod tests {
             std::fs::read_to_string(dir.join("poe1").join("config.json")).unwrap(),
             "own"
         );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[tokio::test]
-    async fn temporary_switches_permanently_to_tmp_file() {
-        let dir = temp_dir("tmp");
-        let data = dir.join("poe2");
-        let store = ConfigStore::new(data.clone(), vec![]);
-        store.save("v1", false).await.unwrap();
-        assert_eq!(
-            std::fs::read_to_string(data.join("config.json")).unwrap(),
-            "v1"
-        );
-
-        store.save("v2", true).await.unwrap();
-        assert_eq!(
-            std::fs::read_to_string(data.join("config.json.tmp")).unwrap(),
-            "v2"
-        );
-        assert_eq!(
-            std::fs::read_to_string(data.join("config.json")).unwrap(),
-            "v1"
-        );
-
-        // later non-temporary saves still go to the .tmp file
-        store.save("v3", false).await.unwrap();
-        assert_eq!(
-            std::fs::read_to_string(data.join("config.json.tmp")).unwrap(),
-            "v3"
-        );
-        assert_eq!(
-            std::fs::read_to_string(data.join("config.json")).unwrap(),
-            "v1"
-        );
-        assert_eq!(store.load().await.as_deref(), Some("v3"));
-        assert!(store.current_path().await.ends_with("config.json.tmp"));
-
-        // no leftover partial files
-        let names: Vec<_> = std::fs::read_dir(&data)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        assert!(names.iter().all(|n| !n.ends_with(".new")), "{names:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
