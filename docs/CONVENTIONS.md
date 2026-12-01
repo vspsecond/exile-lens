@@ -130,7 +130,8 @@ present tense ("Esc closes the price check").
 On every push to `main`, `release.yml` reads `[Unreleased]`: if it has
 entries it commits `Release X.Y.Z` (version bumped everywhere, entries moved
 under `## X.Y.Z - date`), then builds that commit, tags `vX.Y.Z` and
-publishes the GitHub release with the installer, the portable zip and the
+publishes the GitHub release with the installer, the portable zip,
+`latest.json` (auto-update, signed with `TAURI_SIGNING_PRIVATE_KEY`) and the
 changelog section as notes. Upstream data reaching `main` through
 `bump-frontends` gets an `Updated` entry by itself, so it becomes a patch
 release the same day. `0.x` versions follow the same table; 1.0.0 comes with

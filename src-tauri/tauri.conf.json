@@ -21,5 +21,12 @@
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg0QTI5MUU1NDk0OTUwNTQKUldSVVVFbEo1WkdpaElwVEcxQ0xua1o0R0U2WkdveW9LdW9VVFE0bFJOWkFZclRUYVRQTHIwM00K",
+      "endpoints": ["https://github.com/vspsecond/exile-lens/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

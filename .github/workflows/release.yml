@@ -129,6 +129,46 @@ jobs:
       - name: Build
         shell: pwsh
         run: ./scripts/build.ps1 -SkipUi -OutDir "$env:RUNNER_TEMP/out"
+      # Asset names without spaces (GitHub would turn them into dots anyway),
+      # so latest.json can point at the installer's final URL.
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP/out"
+          $installer = Get-ChildItem "$out/*.exe" | Select-Object -First 1
+          Move-Item $installer.FullName "$out/Exile.Lens_${env:VERSION}_x64-setup.exe"
+          Compress-Archive -Path "$out/portable/*" -DestinationPath "$out/Exile.Lens_${env:VERSION}_x64-portable.zip"
+          bash scripts/changelog.sh notes $env:VERSION > "$out/notes.md"
+          if ((Get-Item "$out/notes.md").Length -eq 0) { "Exile Lens $env:VERSION" | Set-Content "$out/notes.md" }
+      # Auto-update (src/updater.rs): sign the installer with the updater key
+      # and describe it in latest.json, which installed copies read from
+      # releases/latest. The key only reaches this step.
+      - name: Sign the installer for auto-update
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Output "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no latest.json, installed copies will not see this release. See docs/MAINTENANCE.md."
+            exit 0
+          }
+          $out = "$env:RUNNER_TEMP/out"
+          $setup = "Exile.Lens_${env:VERSION}_x64-setup.exe"
+          npx --yes @tauri-apps/cli@2 signer sign --app-version $env:VERSION "$out/$setup"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $manifest = [ordered]@{
+            version   = $env:VERSION
+            notes     = (Get-Content -Raw "$out/notes.md").Trim()
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = (Get-Content -Raw "$out/$setup.sig").Trim()
+                url       = "https://github.com/${env:GITHUB_REPOSITORY}/releases/download/v${env:VERSION}/$setup"
+              }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$out/latest.json"
       - name: Publish v${{ env.VERSION }}
         shell: pwsh
         env:
@@ -137,10 +177,7 @@ jobs:
           GH_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           $out = "$env:RUNNER_TEMP/out"
-          $zip = "$out/Exile Lens_${env:VERSION}_x64-portable.zip"
-          Compress-Archive -Path "$out/portable/*" -DestinationPath $zip
-          $installer = Get-ChildItem "$out/*.exe" | Select-Object -First 1
-          bash scripts/changelog.sh notes $env:VERSION > "$out/notes.md"
-          if ((Get-Item "$out/notes.md").Length -eq 0) { "Exile Lens $env:VERSION" | Set-Content "$out/notes.md" }
-          gh release create "v$env:VERSION" $installer.FullName $zip --target "$env:GITHUB_SHA" `
+          $assets = @("$out/Exile.Lens_${env:VERSION}_x64-setup.exe", "$out/Exile.Lens_${env:VERSION}_x64-portable.zip")
+          if (Test-Path "$out/latest.json") { $assets += "$out/latest.json" }
+          gh release create "v$env:VERSION" @assets --target "$env:GITHUB_SHA" `
             --title "Exile Lens $env:VERSION" --notes-file "$out/notes.md"

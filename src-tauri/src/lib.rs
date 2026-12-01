@@ -27,6 +27,7 @@ pub mod visibility;
 
 // Integration (coordinator)
 pub mod app;
+pub mod updater;
 
 pub fn run() {
     app::run();

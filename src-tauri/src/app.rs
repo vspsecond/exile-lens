@@ -12,6 +12,7 @@ use crate::overlay::GameOverlay;
 use crate::server::{self, ServerOptions};
 use crate::shortcuts::{Shortcuts, ShortcutsDeps};
 use crate::types::{Game, HostConfig};
+use crate::updater::Updater;
 use crate::{hardening, input, visibility};
 use parking_lot::Mutex;
 use std::path::PathBuf;
@@ -88,6 +89,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
             if servers_only() {
@@ -158,7 +160,8 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
     let tray_state = Arc::new(TrayState {
         overlay_key: Mutex::new("Shift + Space".into()),
     });
-    build_tray(app, tray_state.clone())?;
+    let updater = build_tray(app, tray_state.clone())?;
+    updater.start();
 
     for game in Game::ALL {
         let app = app.clone();
@@ -348,12 +351,15 @@ fn import_sources(game: Game) -> Vec<PathBuf> {
     }
 }
 
-fn build_tray(app: &AppHandle, state: Arc<TrayState>) -> anyhow::Result<()> {
+fn build_tray(app: &AppHandle, state: Arc<TrayState>) -> anyhow::Result<Arc<Updater>> {
     let settings = MenuItem::with_id(app, "settings", "Settings/League", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let folder = MenuItem::with_id(app, "folder", "Open config folder", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&settings, &sep, &folder, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &update, &sep, &folder, &quit])?;
+    let updater = Updater::new(app, update);
+    let on_update = updater.clone();
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip(format!("{PRODUCT} v{}", app.package_info().version))
@@ -368,6 +374,7 @@ fn build_tray(app: &AppHandle, state: Arc<TrayState>) -> anyhow::Result<()> {
                     )
                 });
             }
+            "update" => on_update.on_menu_click(),
             "folder" => {
                 if let Ok(dir) = app.path().app_data_dir() {
                     let _ = std::fs::create_dir_all(&dir);
@@ -381,11 +388,11 @@ fn build_tray(app: &AppHandle, state: Arc<TrayState>) -> anyhow::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok(())
+    Ok(updater)
 }
 
 #[cfg(windows)]
-fn message_box(title: &str, text: &str) {
+pub(crate) fn message_box(title: &str, text: &str) {
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
     unsafe {

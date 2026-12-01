@@ -6,6 +6,9 @@ the section decides the next version (see `docs/CONVENTIONS.md`):
 
 ## [Unreleased]
 
+### Added
+- Auto-update: the app checks for new versions; the tray icon gets a dot and its menu offers "Install update" (installed copies install it and restart, portable copies open the download page).
+
 ## 0.2.0 - 2026-12-01
 
 ### Changed

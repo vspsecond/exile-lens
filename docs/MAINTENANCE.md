@@ -28,6 +28,24 @@ table: `CONVENTIONS.md`.
 - Pull requests from other people's forks run CI without secrets
   (`pull_request`, never `pull_request_target`), so `BOT_TOKEN` cannot leak.
 
+## Auto-update signing key
+
+Installed copies update themselves (`src-tauri/src/updater.rs`): they read
+`latest.json` from the latest release and only install an installer signed
+with the updater key. The public half is `plugins.updater.pubkey` in
+`src-tauri/tauri.conf.json`; the private half is the exile-lens secret
+`TAURI_SIGNING_PRIVATE_KEY` (no password), used only by the signing step of
+`release.yml`.
+
+- The key file lives outside the repos: `%USERPROFILE%\.tauri\exile-lens-updater.key`.
+  Keep a copy in a password manager. **If it is lost, no installed copy can
+  update any more**: a new key needs a new `pubkey` and everyone reinstalls once.
+- Never commit it or paste it anywhere else.
+- Set or restore the secret (PowerShell):
+  `gh secret set TAURI_SIGNING_PRIVATE_KEY -R vspsecond/exile-lens --body (Get-Content -Raw "$env:USERPROFILE\.tauri\exile-lens-updater.key")`
+- Without the secret, releases still publish (installer + zip) but have no
+  `latest.json`, so installed copies do not see them (`release.yml` warns).
+
 ## BOT_TOKEN
 
 Workflows that push or open PRs use the repo secret `BOT_TOKEN`: pushes made

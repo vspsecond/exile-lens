@@ -33,6 +33,7 @@ rust-ini = "0.21"
 anyhow = "1"
 log = "0.4"
 parking_lot = "0.12"
+tauri-plugin-updater = "2.14"
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5.4"

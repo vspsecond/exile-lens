@@ -34,6 +34,7 @@ PoE window ──(Win32 hooks, hotkeys, clipboard)──▶ Rust core (exile-len
 ```
 src-tauri/src/
   app.rs           wiring: per-game logger, config, server, overlay, trackers, tray, log file
+  updater.rs       auto-update: checks latest.json of the latest release, tray item, signed installer
   server.rs        axum HTTP + WebSocket per game; trust checks (Host/Origin/Sec-Fetch-Site)
   proxy.rs         allowlisted hosts per game, cookies, header rules, 64 MiB body cap
   config_store.rs  config.json per game; first-run import from the old lite / upstream apps

@@ -15,7 +15,8 @@ Windows 10/11: **[vspsecond.github.io/exile-lens](https://vspsecond.github.io/ex
 (installer or portable zip of the latest version), or the
 [latest release](https://github.com/vspsecond/exile-lens/releases/latest) on GitHub.
 The installer is not code-signed, so Windows SmartScreen may warn: choose
-**More info → Run anyway**.
+**More info → Run anyway**. Installed copies update themselves: when a new
+version is out, the tray icon gets a dot and its menu offers **Install update**.
 
 ## License
 
