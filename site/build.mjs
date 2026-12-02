@@ -4,7 +4,7 @@
 // Run by .github/workflows/pages.yml after every release; locally:
 //   node site/build.mjs [outDir]          (default: site/dist)
 // Env: GITHUB_REPOSITORY (default vspsecond/exile-lens), GH_TOKEN (optional).
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, copyFile, cp } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -99,6 +99,7 @@ await mkdir(out, { recursive: true })
 await writeFile(join(out, 'index.html'), await render('index.html', { downloads, meta, pageUrl }))
 await writeFile(join(out, 'privacy.html'), await render('privacy.html', { policy, repoUrl }))
 await copyFile(join(root, 'site', 'style.css'), join(out, 'style.css'))
+await cp(join(root, 'site', 'screenshots'), join(out, 'screenshots'), { recursive: true })
 await copyFile(join(root, 'src-tauri', 'icons', 'source', 'exile-lens.svg'), join(out, 'icon.svg'))
 await copyFile(join(root, 'src-tauri', 'icons', '128x128@2x.png'), join(out, 'icon.png'))
 await writeFile(join(out, '.nojekyll'), '')

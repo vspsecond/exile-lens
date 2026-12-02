@@ -10,6 +10,16 @@ game's price check, so one app covers both games.
 - Stash tab scrolling with Ctrl + mouse wheel
 - Small and fast: a Rust core with the system's WebView2
 
+<table>
+<tr>
+<td rowspan="2"><img src="site/screenshots/price-check.png" width="300" alt="Price check of a rare ring: stat filters with pseudo totals, the poe.ninja base price and live trade listings"></td>
+<td><img src="site/screenshots/settings-hotkeys.png" width="440" alt="Settings, Hotkeys: price check, overlay and stash tab scrolling keys"></td>
+</tr>
+<tr>
+<td><img src="site/screenshots/settings-chat.png" width="440" alt="Settings, Chat: chat commands such as /hideout with their hotkeys"></td>
+</tr>
+</table>
+
 Not affiliated with or endorsed by Grinding Gear Games.
 
 ## Download
