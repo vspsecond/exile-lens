@@ -54,6 +54,7 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
             "es.pathofexile.com",
             "br.pathofexile.com",
             "fr.pathofexile.com",
+            "th.pathofexile.com",
             "poe.ninja",
             "www.poeprices.info",
             // TODO(remove-ee2-api): upstream dev's price cache; remove once poe.ninja has a
