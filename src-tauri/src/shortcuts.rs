@@ -1,7 +1,7 @@
 //! Port of `main/src/shortcuts/Shortcuts.ts` + `text-box.ts`.
 //!
 //! - `update_actions`: same reserved-key and duplicate filtering, same log
-//!   messages; adds the `test-only` copy shortcut probe (PoE 2).
+//!   messages.
 //! - Shortcuts are registered (tauri-plugin-global-shortcut) only while this
 //!   game's window is active (`set_game_active`). Deactivation unregisters
 //!   only this game's accelerators (the other game may own the same keys).
@@ -22,10 +22,9 @@
 use crate::area_tracker::AreaTracker;
 use crate::clipboard::HostClipboard;
 use crate::control::OverlayControl;
-use crate::game_config::GameConfig;
 use crate::game_window::GameTracker;
 use crate::input::{self, InputEvent};
-use crate::keys::{self, is_mod_key, merge_two_hotkeys, Vk};
+use crate::keys::{self, is_mod_key, Vk};
 use crate::logger::Logger;
 use crate::server::ServerHandle;
 use crate::types::{Action, Game, IpcEvent, Rect, ShortcutAction, Target};
@@ -46,7 +45,6 @@ pub struct ShortcutsDeps<R: tauri::Runtime> {
     pub overlay: Arc<dyn OverlayControl>,
     pub area_tracker: Arc<AreaTracker>,
     pub tracker: Arc<GameTracker>,
-    pub game_config: Arc<GameConfig>,
     pub input: broadcast::Receiver<InputEvent>,
 }
 
@@ -65,7 +63,6 @@ impl Shortcuts {
             overlay: deps.overlay,
             area_tracker: deps.area_tracker,
             tracker: deps.tracker,
-            game_config: deps.game_config,
             clipboard: clipboard.clone(),
             registrar: Box::new(TauriRegistrar(deps.app)),
             settings: Mutex::new(Settings::default()),
@@ -86,8 +83,7 @@ impl Shortcuts {
         let inner = &self.inner;
         inner.clipboard.update_options(restore_clipboard);
 
-        let show_mods_key = inner.game_config.show_mods_key();
-        let filtered = filter_actions(inner.game, actions, &show_mods_key);
+        let filtered = filter_actions(actions);
         for line in &filtered.log {
             inner.logger.write(line);
         }
@@ -174,7 +170,6 @@ struct Inner {
     overlay: Arc<dyn OverlayControl>,
     area_tracker: Arc<AreaTracker>,
     tracker: Arc<GameTracker>,
-    game_config: Arc<GameConfig>,
     clipboard: Arc<HostClipboard>,
     registrar: Box<dyn Registrar>,
     settings: Mutex<Settings>,
@@ -326,11 +321,7 @@ impl Inner {
         } else {
             Vec::new()
         };
-        let copy_keys = copy_item_keys(
-            self.game,
-            &pressed_mod_keys,
-            &self.game_config.show_mods_key(),
-        );
+        let copy_keys = copy_item_keys(self.game, &pressed_mod_keys);
 
         // keys are pressed once the clipboard is prepared
         let result = self
@@ -507,28 +498,11 @@ pub fn action_type(action: &Action) -> &'static str {
     }
 }
 
-/// `updateActions` filtering. PoE 2 adds the `test-only` probe for the copy
-/// shortcut (`Ctrl + C` merged with the show-mods key) and reserves it;
-/// PoE 1 always copies with `Ctrl + C` (3.29), so it has neither.
-pub fn filter_actions(
-    game: Game,
-    mut actions: Vec<ShortcutAction>,
-    show_mods_key: &str,
-) -> FilteredActions {
+/// `updateActions` filtering: reserved keys and duplicates. Both games copy
+/// items with plain `Ctrl + C` (PoE 1 3.29, PoE 2 1.0), which is reserved.
+pub fn filter_actions(mut actions: Vec<ShortcutAction>) -> FilteredActions {
     let mut log = Vec::new();
     let mut all: HashSet<String> = RESERVED_SHORTCUTS.iter().map(|s| s.to_string()).collect();
-
-    if game == Game::Poe2 {
-        let copy_item_shortcut = merge_two_hotkeys("Ctrl + C", show_mods_key);
-        if copy_item_shortcut != "Ctrl + C" {
-            actions.push(ShortcutAction {
-                shortcut: copy_item_shortcut.clone(),
-                keep_mod_keys: None,
-                action: Action::TestOnly,
-            });
-        }
-        all.insert(copy_item_shortcut);
-    }
 
     for action in &actions {
         if all.contains(&action.shortcut) && !matches!(action.action, Action::TestOnly) {
@@ -582,17 +556,13 @@ pub struct CopyKeys {
     pub release_delay_ms: u64,
 }
 
-/// `pressKeysToCopyItemText` key plan. PoE 1 (3.29+) always copies the
-/// advanced description with `Ctrl + C`; PoE 2 merges the show-mods key and
-/// releases 10 ms later. Already-pressed modifiers are not toggled.
-pub fn copy_item_keys(game: Game, pressed_mod_keys: &[String], show_mods_key: &str) -> CopyKeys {
-    let show_mods_key = match game {
-        Game::Poe1 => "Ctrl",
-        Game::Poe2 => show_mods_key,
-    };
-    let hold = merge_two_hotkeys("Ctrl + C", show_mods_key)
-        .split(" + ")
-        .filter(|k| *k != "C")
+/// `pressKeysToCopyItemText` key plan. Both games copy the advanced
+/// description with plain `Ctrl + C` (PoE 1 3.29, PoE 2 1.0), so the
+/// show-mods key is not pressed. An already-pressed Ctrl is not toggled.
+/// PoE 2 releases 10 ms later.
+pub fn copy_item_keys(game: Game, pressed_mod_keys: &[String]) -> CopyKeys {
+    let hold = ["Ctrl"]
+        .into_iter()
         .filter(|k| !pressed_mod_keys.iter().any(|p| p == k))
         .map(str::to_string)
         .collect();
@@ -769,7 +739,7 @@ mod tests {
             sa("Alt + W", Action::ToggleOverlay),
             sa("Alt + W", trigger("b")),
         ];
-        let f = filter_actions(Game::Poe1, actions, "Alt");
+        let f = filter_actions(actions);
         assert_eq!(
             f.log,
             vec![
@@ -788,6 +758,20 @@ mod tests {
                 ("Alt + W".into(), "toggle-overlay"),
             ]
         );
+    }
+
+    #[test]
+    fn copy_keys_plain_ctrl_c() {
+        for game in [Game::Poe1, Game::Poe2] {
+            assert_eq!(copy_item_keys(game, &[]).hold, vec!["Ctrl"]);
+            assert!(copy_item_keys(game, &["Ctrl".into()]).hold.is_empty());
+            assert_eq!(
+                copy_item_keys(game, &["Alt".into(), "Shift".into()]).hold,
+                vec!["Ctrl"]
+            );
+        }
+        assert_eq!(copy_item_keys(Game::Poe1, &[]).release_delay_ms, 0);
+        assert_eq!(copy_item_keys(Game::Poe2, &[]).release_delay_ms, 10);
     }
 
     #[test]

@@ -252,7 +252,6 @@ async fn start_game(
         overlay: control.clone(),
         area_tracker,
         tracker: tracker.clone(),
-        game_config: game_config.clone(),
         input: input_tx.subscribe(),
     });
 

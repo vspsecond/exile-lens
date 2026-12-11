@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- PoE 2: items are copied with plain Ctrl+C, as the 1.0 game client already gives the full item text without Alt.
+
 ## 0.4.3 - 2026-12-11
 
 ### Updated
