@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.5.2 - 2026-12-12
+
 ### Updated
 - Both UIs are built with updated tools (Vite 6, vue-tsc 3) that fix all known security alerts in their dependencies.
 
