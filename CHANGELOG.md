@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.6.0 - 2026-12-12
+
 ### Added
 - PoE 2: the stash search widget is back: saved searches as buttons or hotkeys that search the open stash.
 - PoE 2: when the trade site's search limit is reached, a countdown shows when you can search again, with a Retry button.
