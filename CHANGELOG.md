@@ -6,6 +6,31 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- PoE 2: the stash search widget is back: saved searches as buttons or hotkeys that search the open stash.
+- PoE 2: when the trade site's search limit is reached, a countdown shows when you can search again, with a Retry button.
+- PoE 2: a typical asking price above the listings; suspiciously low prices are dimmed and marked.
+- PoE 2: bulk exchange results show the price of one unit.
+- PoE 2: right-click the Trade button to copy the search link.
+- PoE 2: Normal, Magic and Rare buttons in the price check filters.
+- PoE 2: stat rows show prefix or suffix and the tier's roll range, and offer the item's value or the tier's worst roll as quick values, remembered per stat.
+- PoE 2: right-click a stat to always or never select it in later price checks.
+- PoE 2: settings for the default listed period and for opening magic items on the Base item filter.
+- PoE 2: search unrevealed modifiers by prefix and suffix count.
+- PoE 2: the Korean translation is complete.
+
+### Changed
+- PoE 2: trade site errors are explained in plain words.
+- PoE 2: the bulk tab opens in the currency poe.ninja's price reads best in (divine or exalted).
+- PoE 2: the Hidden toggle shows how many stats it hides, and the unrevealed modifiers filter is named as on the trade site.
+
+### Fixed
+- PoE 2: the challenge league is picked by default instead of Standard.
+- PoE 2: searches follow the trade site's Retry-After, skip malformed rate limits, and a search replaced by a newer price check is no longer sent or shown as an error.
+- PoE 2: rolls are no longer rounded one step low, Greater and Perfect orb listings keep their trade tag, and support gems get no level filter.
+- PoE 2: waystone and skill level stat ranges, emptying a socket in the augment editor, the Divine Orb exalted tab, and crashes on incomplete listing data.
+- PoE 2: settings are saved right away.
+
 ## 0.5.2 - 2026-12-12
 
 ### Updated
