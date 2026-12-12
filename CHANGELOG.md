@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.5.1 - 2026-12-12
+
 ### Fixed
 - PoE 2 price checks show the item picture for items that showed a placeholder, such as Runemastered bases and some soul cores and support gems.
 
