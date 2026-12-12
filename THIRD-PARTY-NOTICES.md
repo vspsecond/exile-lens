@@ -141,5 +141,7 @@ generates them.
 ## Path of Exile
 
 Item names, game data and item icons belong to Grinding Gear Games and come
-from the game's public trade site and data, as in the original apps.
+from the game's public trade site and data, as in the original apps. Icons
+of PoE 2 items the trade site has no image for ship with the app
+(`frontends/poe2/images/items/`, taken from poe2db.tw).
 Exile Lens is not affiliated with or endorsed by Grinding Gear Games.
