@@ -72,6 +72,9 @@ pub enum Action {
         text: String,
         send: bool,
     },
+    StashSearch {
+        text: String,
+    },
     TestOnly,
 }
 

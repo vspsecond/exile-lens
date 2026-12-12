@@ -8,7 +8,8 @@
 //! - On trigger (key press only; RegisterHotKey uses MOD_NOREPEAT, so holding
 //!   a key never repeats the action): release keys (keepModKeys rules), then
 //!   run the action: toggle-overlay / paste-in-chat (`type_in_chat`, incl.
-//!   `@last`) / trigger-event (`MAIN->CLIENT::widget-action`) / copy-item
+//!   `@last`) / stash-search (also from the overlay's buttons) /
+//!   trigger-event (`MAIN->CLIENT::widget-action`) / copy-item
 //!   (`clipboard.read_item_text` with `press_keys_to_copy_item_text`, then
 //!   `MAIN->CLIENT::item-text` to last-active, then focus overlay if asked).
 //! - Ctrl+wheel stash tab scrolling (`stash_scroll`) using the input hook and
@@ -111,7 +112,18 @@ impl Shortcuts {
         self.inner.want_active.store(active, Ordering::SeqCst);
         self.inner.spawn_sync();
     }
+
+    /// A stash search button in the overlay (`CLIENT->MAIN::user-action`).
+    pub fn stash_search(&self, text: String) {
+        let inner = self.inner.clone();
+        tauri::async_runtime::spawn(async move { inner.stash_search(&text).await });
+    }
 }
+
+/// How long a stash search waits for the game to take the focus back.
+const FOCUS_WAIT: Duration = Duration::from_millis(500);
+const FOCUS_POLL: Duration = Duration::from_millis(20);
+const FOCUS_SETTLE: Duration = Duration::from_millis(40);
 
 #[derive(Default)]
 struct Settings {
@@ -269,6 +281,7 @@ impl Inner {
             Action::PasteInChat { text, send } => {
                 type_in_chat(&self.clipboard, text, *send).await;
             }
+            Action::StashSearch { text } => self.stash_search(text).await,
             Action::TriggerEvent { target } => {
                 self.server.send_event(
                     Target::Broadcast,
@@ -291,6 +304,39 @@ impl Inner {
             }
             Action::TestOnly => {}
         }
+    }
+
+    /// `stashSearch` (text-box.ts) with `assertGameActive`: give focus back to
+    /// the game, wait until it really is the foreground window
+    /// (SetForegroundWindow is asynchronous), then Ctrl+F, paste, Enter. One
+    /// search per key press or click; never types into another window.
+    async fn stash_search(&self, text: &str) {
+        self.overlay.assert_game_active();
+        let mut waited = Duration::ZERO;
+        while !self.tracker.is_focused(self.game) {
+            if waited >= FOCUS_WAIT {
+                self.logger.write(
+                    "warn [Shortcuts] Stash search skipped: the game window did not get focus.",
+                );
+                return;
+            }
+            tokio::time::sleep(FOCUS_POLL).await;
+            waited += FOCUS_POLL;
+        }
+        if !waited.is_zero() {
+            // let the game take the focus before the keys arrive
+            tokio::time::sleep(FOCUS_SETTLE).await;
+        }
+        let text = text.to_string();
+        self.clipboard
+            .restore_shortly(move |clip| {
+                clip.write_text(&text)?;
+                tap("F", true);
+                tap("V", true);
+                tap("Enter", false);
+                Ok(())
+            })
+            .await;
     }
 
     async fn copy_item(
@@ -494,6 +540,7 @@ pub fn action_type(action: &Action) -> &'static str {
         Action::TriggerEvent { .. } => "trigger-event",
         Action::ToggleOverlay => "toggle-overlay",
         Action::PasteInChat { .. } => "paste-in-chat",
+        Action::StashSearch { .. } => "stash-search",
         Action::TestOnly => "test-only",
     }
 }
@@ -718,6 +765,34 @@ mod tests {
             .iter()
             .map(|a| (a.shortcut.clone(), action_type(&a.action)))
             .collect()
+    }
+
+    #[test]
+    fn parses_every_action_the_ui_sends() {
+        // one unknown type makes the whole host config invalid: no hotkeys at all
+        for (json, ty) in [
+            (
+                r#"{"type":"copy-item","target":"price-check","focusOverlay":true}"#,
+                "copy-item",
+            ),
+            (
+                r#"{"type":"trigger-event","target":"delve-grid"}"#,
+                "trigger-event",
+            ),
+            (r#"{"type":"toggle-overlay"}"#, "toggle-overlay"),
+            (
+                r#"{"type":"paste-in-chat","text":"/hideout","send":true}"#,
+                "paste-in-chat",
+            ),
+            (
+                r#"{"type":"stash-search","text":"\"rings\""}"#,
+                "stash-search",
+            ),
+            (r#"{"type":"test-only"}"#, "test-only"),
+        ] {
+            let action: Action = serde_json::from_str(json).unwrap();
+            assert_eq!(action_type(&action), ty);
+        }
     }
 
     #[test]

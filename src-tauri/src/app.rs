@@ -299,8 +299,14 @@ async fn start_game(
                 *tray_state.overlay_key.lock() = cfg.overlay_key;
             }
             "CLIENT->MAIN::user-action" => {
-                if event.payload.get("action").and_then(|a| a.as_str()) == Some("quit") {
-                    app.exit(0);
+                match event.payload.get("action").and_then(|a| a.as_str()) {
+                    Some("quit") => app.exit(0),
+                    Some("stash-search") => {
+                        if let Some(text) = event.payload.get("text").and_then(|t| t.as_str()) {
+                            shortcuts.stash_search(text.to_string());
+                        }
+                    }
+                    _ => {}
                 }
             }
             "CLIENT->MAIN::open-browser" => {

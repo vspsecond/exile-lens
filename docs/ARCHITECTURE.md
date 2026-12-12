@@ -42,7 +42,7 @@ has no `<webview>` tag.
 | `game_window.rs` | finds and follows the "Path of Exile" / "Path of Exile 2" window |
 | `overlay.rs` | overlay window per game: show, focus, click-through, Esc / Ctrl+W / overlay key |
 | `input.rs` | low-level keyboard and mouse hooks, key taps (`SendInput`) |
-| `shortcuts.rs` | hotkeys: price check, chat commands, stash tab scrolling |
+| `shortcuts.rs` | hotkeys: price check, chat commands, stash search, stash tab scrolling |
 | `clipboard.rs` | copy the hovered item and restore the clipboard |
 | `area_tracker.rs` | closes the price check on Esc or when the mouse leaves it |
 | `visibility.rs` | hold Alt to hide the overlay |
@@ -62,8 +62,8 @@ has no `<webview>` tag.
 - **Overlay states**: attached (shown, click-through), active (takes focus
   for a price check), back to the game (click-through), hidden when another
   app is in front.
-- **One action per key press**: a hotkey sends one copy, one chat message or
-  one stash tab switch, as GGG's rules for third-party tools require.
+- **One action per key press**: a hotkey sends one copy, one chat message,
+  one stash search or one stash tab switch, as GGG's rules for third-party tools require.
 - **Privacy**: the keyboard hook only reacts to the keys listed in
   [PRIVACY.md](../PRIVACY.md); key events cannot be logged
   (`tests/privacy.rs`).

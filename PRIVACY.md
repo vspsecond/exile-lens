@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 1 December 2026
+Last updated: 12 December 2026
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -23,7 +23,7 @@ hook, as Awakened PoE Trade and Exiled Exchange 2 do. Windows passes every
 key press to such a hook. Exile Lens only acts on these:
 
 - Esc: closes an open price check
-- the overlay key and your hotkeys (price check, chat commands)
+- the overlay key and your hotkeys (price check, chat commands, stash search)
 - Alt: hold it to hide the overlay
 - Ctrl + mouse wheel: switches stash tabs
 
@@ -39,6 +39,10 @@ Only when you press a price-check hotkey, Exile Lens copies the item under
 the cursor (Ctrl+C), reads that text and then puts back what was on your
 clipboard before. Text that is not a Path of Exile item is ignored. The item
 text is used for the price check only and is never logged or saved.
+
+Chat commands and stash searches (on your hotkey or a click in the overlay)
+put their own text on the clipboard, paste it into the game and then put
+back what was there before.
 
 ## What stays on your PC
 

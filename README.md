@@ -7,6 +7,7 @@ game's price check, so one app covers both games.
 
 - Price check with the official trade site and poe.ninja
 - Chat hotkeys (hideout, trade channel, your own commands)
+- Stash search buttons and hotkeys for saved searches (PoE 2)
 - Stash tab scrolling with Ctrl + mouse wheel
 - Small and fast: a Rust core with the system's WebView2
 
