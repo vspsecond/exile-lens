@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 12 December 2026
+Last updated: 13 December 2026
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -81,6 +81,11 @@ see your IP address, and their own privacy policies apply.
 
 Cookies that these services set are kept in memory for the running app and
 are not shared with any other service.
+
+Links you open go to your default browser, outside the app: the trade site
+from a price check, and in PoE 2 the item info links you set a hotkey for.
+poe2wiki.net and poe2db.tw get the item's name in the link; Craft of Exile
+and FilterBlade get the item's text.
 
 ## Auto-update
 
