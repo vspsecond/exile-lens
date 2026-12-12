@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.0 - 2026-12-12
+
 ### Added
 - PoE 2: the item check is back: its hotkey marks a waystone's dangerous, warning and good mods (map check), or gives other items quick links to the wiki, poe2db, FilterBlade, Craft of Exile and your stash.
 
