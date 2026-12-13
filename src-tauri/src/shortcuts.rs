@@ -11,7 +11,10 @@
 //!   `@last`) / stash-search (also from the overlay's buttons) /
 //!   trigger-event (`MAIN->CLIENT::widget-action`) / copy-item
 //!   (`clipboard.read_item_text` with `press_keys_to_copy_item_text`, then
-//!   `MAIN->CLIENT::item-text` to last-active, then focus overlay if asked).
+//!   `MAIN->CLIENT::item-text` to last-active, then focus overlay if asked) /
+//!   ocr-text (one picture of the game window read by `screen_text`, then
+//!   `MAIN->CLIENT::ocr-text` to last-active and focus the overlay; upstream
+//!   only reads Heist gems this way).
 //! - Ctrl+wheel stash tab scrolling (`stash_scroll`) using the input hook and
 //!   the game's bounds (`isStashArea`).
 //! - Key presses are never logged or stored: the hook's events only drive
@@ -27,6 +30,7 @@ use crate::game_window::GameTracker;
 use crate::input::{self, InputEvent};
 use crate::keys::{self, is_mod_key, Vk};
 use crate::logger::Logger;
+use crate::screen_text;
 use crate::server::ServerHandle;
 use crate::types::{Action, Game, IpcEvent, Rect, ShortcutAction, Target};
 use parking_lot::Mutex;
@@ -34,7 +38,7 @@ use std::collections::HashSet;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tokio::sync::broadcast;
 
@@ -105,6 +109,11 @@ impl Shortcuts {
         self.inner.clipboard.update_delay(ms);
     }
 
+    /// The game's language: which Windows text recognition reads the screen.
+    pub fn update_language(&self, language: &str) {
+        self.inner.settings.lock().language = language.to_string();
+    }
+
     /// Register on true, unregister all of this game's shortcuts on false.
     /// Non-blocking: the change is applied on a blocking worker; rapid
     /// toggles collapse to the latest state (like the `nextTick` check).
@@ -129,6 +138,7 @@ const FOCUS_SETTLE: Duration = Duration::from_millis(40);
 struct Settings {
     actions: Vec<ShortcutAction>,
     stash_scroll: bool,
+    language: String,
 }
 
 type Handler = Arc<dyn Fn() + Send + Sync>;
@@ -302,7 +312,85 @@ impl Inner {
                 );
                 self.copy_item(&entry, target, *focus_overlay).await;
             }
+            Action::OcrText { target } => {
+                log::info!(
+                    "[{}] hotkey {:?}: read the game window for {target}",
+                    self.game.id(),
+                    entry.shortcut
+                );
+                self.read_screen_text(target).await;
+            }
             Action::TestOnly => {}
+        }
+    }
+
+    /// One picture of the game window, read on a blocking worker; the text
+    /// goes to the UI only (never logged), then the overlay takes focus so
+    /// the result can be read and closed with Esc.
+    async fn read_screen_text(self: &Arc<Self>, target: &str) {
+        let Some(bounds) = self.tracker.bounds(self.game) else {
+            return;
+        };
+        let press_time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let language = self.settings.lock().language.clone();
+        let inner = self.clone();
+        let Ok((position, cursor, result, elapsed)) =
+            tauri::async_runtime::spawn_blocking(move || {
+                let (x, y) = input::cursor_pos();
+                let scale = inner.registrar.scale_factor_at(x, y);
+                let started = Instant::now();
+                let result = screen_text::read(bounds, &language);
+                (
+                    physical_to_dip(x, y, scale),
+                    (x - bounds.x, y - bounds.y),
+                    result,
+                    started.elapsed(),
+                )
+            })
+            .await
+        else {
+            return;
+        };
+
+        let mut payload = serde_json::json!({
+            "target": target,
+            "pressTime": press_time,
+            "ocrTime": elapsed.as_millis() as u64,
+            "position": { "x": position.0, "y": position.1 },
+            "cursor": { "x": cursor.0, "y": cursor.1 },
+        });
+        match result {
+            Ok(text) => {
+                log::info!(
+                    "[{}] screen text: {} lines in {} ms",
+                    self.game.id(),
+                    text.lines.len(),
+                    elapsed.as_millis()
+                );
+                payload["paragraphs"] = text.lines.iter().map(|l| l.text.clone()).collect();
+                payload["lines"] = serde_json::to_value(&text.lines).unwrap_or_default();
+                payload["width"] = text.width.into();
+                payload["height"] = text.height.into();
+            }
+            Err(err) => {
+                log::warn!("[{}] screen text: {}", self.game.id(), err.code());
+                payload["paragraphs"] = serde_json::json!([]);
+                payload["error"] = err.code().into();
+            }
+        }
+
+        self.area_tracker.remove_listeners();
+        self.server.send_event(
+            Target::LastActive,
+            IpcEvent::new("MAIN->CLIENT::ocr-text", payload),
+        );
+        // shown in the price check: Esc in the game closes it
+        self.area_tracker.price_check_shown();
+        if self.overlay.was_used_recently() {
+            self.overlay.assert_overlay_active();
         }
     }
 
@@ -541,6 +629,7 @@ pub fn action_type(action: &Action) -> &'static str {
         Action::ToggleOverlay => "toggle-overlay",
         Action::PasteInChat { .. } => "paste-in-chat",
         Action::StashSearch { .. } => "stash-search",
+        Action::OcrText { .. } => "ocr-text",
         Action::TestOnly => "test-only",
     }
 }
@@ -788,6 +877,7 @@ mod tests {
                 r#"{"type":"stash-search","text":"\"rings\""}"#,
                 "stash-search",
             ),
+            (r#"{"type":"ocr-text","target":"expedition"}"#, "ocr-text"),
             (r#"{"type":"test-only"}"#, "test-only"),
         ] {
             let action: Action = serde_json::from_str(json).unwrap();

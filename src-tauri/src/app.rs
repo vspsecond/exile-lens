@@ -290,6 +290,7 @@ async fn start_game(
                 }
                 shortcuts.update_actions(cfg.shortcuts, cfg.stash_scroll, cfg.restore_clipboard);
                 shortcuts.update_delay(cfg.initial_delay);
+                shortcuts.update_language(&cfg.language);
                 game_config
                     .read_config(cfg.game_config.as_deref().unwrap_or(""))
                     .await;

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 13 December 2026
+Last updated: 14 December 2026
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -13,6 +13,8 @@ tool, not affiliated with or endorsed by Grinding Gear Games.
   telemetry, no ads and no tracking.
 - We run **no servers**. Nothing the app does is sent to us.
 - The app **never records, stores or sends the keys you press**.
+- It reads your screen only when you press the Expedition key (Path of
+  Exile 2), on your PC; nothing of it is saved or sent.
 - Everything stays on your PC, except the requests a price check needs,
   which go straight to the services listed below.
 
@@ -23,7 +25,8 @@ hook, as Awakened PoE Trade and Exiled Exchange 2 do. Windows passes every
 key press to such a hook. Exile Lens only acts on these:
 
 - Esc: closes an open price check
-- the overlay key and your hotkeys (price check, chat commands, stash search)
+- the overlay key and your hotkeys (price check, Expedition tome, chat
+  commands, stash search)
 - Alt: hold it to hide the overlay
 - Ctrl + mouse wheel: switches stash tabs
 
@@ -43,6 +46,16 @@ text is used for the price check only and is never logged or saved.
 Chat commands and stash searches (on your hotkey or a click in the overlay)
 put their own text on the clipboard, paste it into the game and then put
 back what was there before.
+
+## Your screen
+
+Only when you press the Expedition key of Path of Exile 2 (Settings,
+Hotkeys; off until you set it), Exile Lens takes one picture of the game
+window and reads its text with the text recognition built into Windows, on
+your PC. From that text it picks the rewards of the Runeshape Tome page and
+prices them with the prices it has already downloaded. The picture is
+dropped right away; neither it nor its text is saved, logged or sent
+anywhere.
 
 ## What stays on your PC
 

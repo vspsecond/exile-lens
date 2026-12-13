@@ -30,7 +30,9 @@ forks):
 Two small additions in the forks, guarded by `Host.isExileLens`: the core
 marks the WebView user agent with `ExileLens`, and the trade-site browser
 opens as a separate window (`CLIENT->MAIN::open-browser`) because WebView2
-has no `<webview>` tag.
+has no `<webview>` tag. The PoE 2 UI also has an `ocr-text` hotkey: the
+core answers with upstream's `MAIN->CLIENT::ocr-text` event, plus where
+each line is on the window.
 
 ## Modules (`src-tauri/src`)
 
@@ -42,8 +44,9 @@ has no `<webview>` tag.
 | `game_window.rs` | finds and follows the "Path of Exile" / "Path of Exile 2" window |
 | `overlay.rs` | overlay window per game: show, focus, click-through, Esc / Ctrl+W / overlay key |
 | `input.rs` | low-level keyboard and mouse hooks, key taps (`SendInput`) |
-| `shortcuts.rs` | hotkeys: price check, chat commands, stash search, stash tab scrolling |
+| `shortcuts.rs` | hotkeys: price check, Expedition tome, chat commands, stash search, stash tab scrolling |
 | `clipboard.rs` | copy the hovered item and restore the clipboard |
+| `screen_text.rs` | on the Expedition key only: one picture of the game window, read with Windows' text recognition (PoE 2 Runeshape Tome) |
 | `area_tracker.rs` | closes the price check on Esc or when the mouse leaves it |
 | `visibility.rs` | hold Alt to hide the overlay |
 | `game_config.rs` | reads the game's `production_Config.ini` for key bindings |

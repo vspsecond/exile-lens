@@ -9,6 +9,7 @@ game's price check, so one app covers both games.
 - Chat hotkeys (hideout, trade channel, your own commands)
 - Stash search buttons and hotkeys for saved searches (PoE 2)
 - Waystone map check and quick item links to the wiki, poe2db and more (PoE 2)
+- Expedition: every reward of the Runeshape Tome page priced at once, read from the screen (PoE 2)
 - Stash tab scrolling with Ctrl + mouse wheel
 - Small and fast: a Rust core with the system's WebView2
 

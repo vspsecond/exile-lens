@@ -23,6 +23,7 @@ pub mod area_tracker;
 pub mod game_window;
 pub mod input;
 pub mod overlay;
+pub mod screen_text;
 pub mod visibility;
 
 // App wiring, tray, updates

@@ -75,6 +75,10 @@ pub enum Action {
     StashSearch {
         text: String,
     },
+    /// Read the text on the game window (`screen_text.rs`) for a widget.
+    OcrText {
+        target: String,
+    },
     TestOnly,
 }
 
