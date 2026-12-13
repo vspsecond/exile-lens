@@ -9,6 +9,11 @@ the section decides the next version:
 ### Added
 - PoE 2: a new hotkey prices every reward on the Expedition Runeshape Tome page at once: it reads the page from the screen with Windows' text recognition and lists each reward's poe.ninja value, the best one marked (Settings > Hotkeys > Price check, off until you set a key).
 
+### Fixed
+- PoE 2: a price check no longer fails when an item has a modifier the trade site lists only for another modifier type.
+- PoE 2: six modifiers that start with a plus sign are recognized, such as "+1% to Maximum Cold Resistance per Blue Support Gem Socketed" and "+1 to Armour per Strength".
+- PoE 2: a unique on a base the app does not know yet no longer breaks the price check.
+
 ## 0.7.10 - 2026-12-13
 
 ### Fixed
