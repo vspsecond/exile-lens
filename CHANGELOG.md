@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.6 - 2026-12-13
+
 ### Fixed
 - PoE 2: the rune editor shows that Save worked (a check mark) and which runes are saved, and Clear Saved is disabled when nothing is saved.
 
