@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.5 - 2026-12-13
+
 ### Fixed
 - PoE 2: price checks of rare weapons with increased Critical Hit Chance and of wands or foci with more Spell Damage find listings (they use the 1.0 trade stats), and modifiers like "Skills have +1 to Limit" are recognized.
 
