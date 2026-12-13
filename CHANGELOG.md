@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.8.0 - 2026-12-13
+
 ### Added
 - PoE 2: a new hotkey prices every reward on the Expedition Runeshape Tome page at once: it reads the page from the screen with Windows' text recognition and lists each reward's poe.ninja value, the best one marked (Settings > Hotkeys > Price check, off until you set a key).
 
