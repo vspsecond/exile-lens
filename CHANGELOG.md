@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: the Trade button of a bulk exchange opens it with its currencies on the trade site's new address (pathofexile2.com).
+
 ## 0.7.9 - 2026-12-13
 
 ### Fixed
