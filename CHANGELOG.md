@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: searches for the new league's uniques use the trade site's ids: Greentusk's Parried implicit is found, granted skills such as Fangs of Agnar can be a filter, and modifiers the trade site does not list no longer show as unknown.
+
 ## 0.7.3 - 2026-12-13
 
 ### Updated
