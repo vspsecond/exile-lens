@@ -6,6 +6,13 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: the Trade button opens the search with all its filters on the trade site's new address (pathofexile2.com).
+- PoE 2: the poe.ninja link of Delirium emotions opens poe.ninja's renamed page.
+
+### Updated
+- PoE 2: more of the new league's uniques, bases, currency and modifiers are recognized, and Byrnabas, Splinter of Lorrata and The Road Warrior find listings.
+
 ## 0.7.8 - 2026-12-13
 
 ### Updated
