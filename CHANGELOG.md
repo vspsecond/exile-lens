@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.2 - 2026-12-13
+
 ### Fixed
 - PoE 2: Greentusk and its Parried modifiers are recognized in the price check instead of showing "Not recognized modifier".
 
