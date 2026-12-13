@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.9 - 2026-12-13
+
 ### Fixed
 - PoE 2: the Trade button opens the search with all its filters on the trade site's new address (pathofexile2.com).
 - PoE 2: the poe.ninja link of Delirium emotions opens poe.ninja's renamed page.
