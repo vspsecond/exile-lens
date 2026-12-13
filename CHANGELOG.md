@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.3 - 2026-12-13
+
 ### Updated
 - PoE 2: the new league's uniques and bases are known to the price check, with their pictures and modifiers.
 
