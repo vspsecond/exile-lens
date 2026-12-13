@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.7.7 - 2026-12-13
+
 ### Fixed
 - PoE 2: the Base item search of fractured jewels with an "Allocates" notable that the trade site lists only as explicit finds listings.
 
