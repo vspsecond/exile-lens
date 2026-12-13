@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: items newer than the app's data, such as this league's uniques, show their picture from the trade listings instead of a placeholder.
+
 ## 0.7.0 - 2026-12-12
 
 ### Added
