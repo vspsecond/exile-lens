@@ -6,6 +6,12 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- PoE 2: the Runeshape Tome hotkey also shows each reward's value right next to its row on the page, the most valuable one in gold.
+
+### Fixed
+- PoE 2: Runeshape Tome rows that give one item ("1x") are priced too.
+
 ## 0.8.0 - 2026-12-13
 
 ### Added
