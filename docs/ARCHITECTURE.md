@@ -33,7 +33,9 @@ opens as a separate window (`CLIENT->MAIN::open-browser`) because WebView2
 has no `<webview>` tag. The PoE 2 UI also has an `ocr-text` hotkey: the
 core answers with upstream's `MAIN->CLIENT::ocr-text` event, plus where
 each line is on the window. The UI draws each Runeshape Tome reward's
-price next to its row, over the game, which keeps focus.
+price next to its row, over the game, which keeps focus. Esc (which the
+game still gets, so the tome closes too) or a click in the game hides these
+prices.
 
 ## Modules (`src-tauri/src`)
 
@@ -48,7 +50,7 @@ price next to its row, over the game, which keeps focus.
 | `shortcuts.rs` | hotkeys: price check, Expedition tome, chat commands, stash search, stash tab scrolling |
 | `clipboard.rs` | copy the hovered item and restore the clipboard |
 | `screen_text.rs` | on the Expedition key only: one picture of the game window (our overlay kept out of it), read with Windows' text recognition (PoE 2 Runeshape Tome) |
-| `area_tracker.rs` | closes the price check on Esc or when the mouse leaves it |
+| `area_tracker.rs` | closes the price check on Esc or when the mouse leaves it, the tome prices on Esc or a click in the game |
 | `visibility.rs` | hold Alt to hide the overlay |
 | `game_config.rs` | reads the game's `production_Config.ini` for key bindings |
 | `config_store.rs` | settings per game, first-run import from the original apps |

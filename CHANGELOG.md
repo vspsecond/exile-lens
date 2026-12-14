@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- PoE 2: the Runeshape Tome prices disappear when you close the tome: Esc now reaches the game and closes both, and a click in the game hides them too.
+
 ## 0.10.1 - 2026-12-14
 
 ### Fixed

@@ -389,8 +389,9 @@ impl Inner {
             Target::LastActive,
             IpcEvent::new("MAIN->CLIENT::ocr-text", payload),
         );
-        // shown over the game without focus: Esc in the game hides it
-        self.area_tracker.price_check_shown();
+        // shown over the tome without focus: closing the tome (Esc, which the
+        // game still gets, or a click) hides the prices too
+        self.area_tracker.screen_text_shown();
     }
 
     /// `stashSearch` (text-box.ts) with `assertGameActive`: give focus back to

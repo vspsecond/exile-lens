@@ -4,6 +4,8 @@
 //! move/down: moving farther than threshold without the hold key ->
 //! `MAIN->OVERLAY::hide-exclusive-widget`; entering the area (or clicking in
 //! it) -> overlay active; leaving it while interactable -> game active.
+//! Prices of a screen read (Expedition tome) close with the game's panel:
+//! on Esc, which still reaches the game, or on a click in the game.
 
 use crate::control::OverlayControl;
 use crate::game_window::GameTracker;
@@ -12,6 +14,7 @@ use crate::server::ServerHandle;
 use crate::types::{Game, IpcEvent, Target};
 use parking_lot::Mutex;
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
@@ -139,9 +142,26 @@ pub struct AreaTracker {
     tracker: Arc<GameTracker>,
     /// Game window for which Escape is held back (closes the price check).
     escape_hwnd: Mutex<Option<isize>>,
+    /// Prices of a screen read are shown over the game panel they belong to.
+    screen_text_prices: AtomicBool,
 }
 
 const VK_ESCAPE: u16 = 0x1B;
+
+/// Closes the game panel under the prices of a screen read: Esc (not held
+/// back, so the game closes the panel too) or a click (its close button, a
+/// page or rune in it, the world).
+fn closes_game_panel(ev: &InputEvent) -> bool {
+    matches!(
+        *ev,
+        InputEvent::KeyDown {
+            vk: VK_ESCAPE,
+            ctrl: false,
+            alt: false,
+            shift: false,
+        } | InputEvent::MouseDown { .. }
+    )
+}
 
 impl AreaTracker {
     pub fn new(
@@ -156,6 +176,7 @@ impl AreaTracker {
             game,
             tracker,
             escape_hwnd: Mutex::new(None),
+            screen_text_prices: AtomicBool::new(false),
         });
         let mut events = server.subscribe();
         let tracker = this.clone();
@@ -187,6 +208,17 @@ impl AreaTracker {
     }
 
     fn handle_input(&self, ev: &InputEvent, server: &ServerHandle, overlay: &dyn OverlayControl) {
+        if closes_game_panel(ev)
+            && self.screen_text_prices.load(Ordering::Relaxed)
+            && overlay.is_game_active()
+        {
+            log::info!(
+                "[{}] closing the screen-text prices with the game panel",
+                self.game.id()
+            );
+            self.hide_widget(server);
+            return;
+        }
         if let InputEvent::KeyDown {
             vk: VK_ESCAPE,
             ctrl,
@@ -237,6 +269,7 @@ impl AreaTracker {
 
     pub fn remove_listeners(&self) {
         *self.tracking.lock() = None;
+        self.screen_text_prices.store(false, Ordering::Relaxed);
         if let Some(hwnd) = self.escape_hwnd.lock().take() {
             input::clear_escape_grab(hwnd);
         }
@@ -247,6 +280,10 @@ impl AreaTracker {
             "[{}] closing price check (Esc or mouse moved away)",
             self.game.id()
         );
+        self.hide_widget(server);
+    }
+
+    fn hide_widget(&self, server: &ServerHandle) {
         server.send_event(
             Target::Broadcast,
             IpcEvent::new(
@@ -261,6 +298,12 @@ impl AreaTracker {
     /// on Esc in the game closes it.
     pub fn price_check_shown(&self) {
         self.grab_escape();
+    }
+
+    /// Prices of a screen read were just shown over a game panel, without
+    /// overlay focus: they close with that panel (Esc or a click in the game).
+    pub fn screen_text_shown(&self) {
+        self.screen_text_prices.store(true, Ordering::Relaxed);
     }
 
     fn grab_escape(&self) {

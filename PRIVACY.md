@@ -24,11 +24,14 @@ To react to a few keys while you play, Exile Lens uses a keyboard and mouse
 hook, as Awakened PoE Trade and Exiled Exchange 2 do. Windows passes every
 key press to such a hook. Exile Lens only acts on these:
 
-- Esc: closes an open price check
+- Esc: closes an open price check, and the Expedition tome prices along
+  with the tome
 - the overlay key and your hotkeys (price check, Expedition tome, chat
   commands, stash search)
 - Alt: hold it to hide the overlay
 - Ctrl + mouse wheel: switches stash tabs
+- the mouse: moving it away from a price check closes it; a click in the
+  game hides the Expedition tome prices
 
 Every other key press is ignored on the spot. Key presses are never written
 to a log or a file, never shown and never sent anywhere, also not in debug
