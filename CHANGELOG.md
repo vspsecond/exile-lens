@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.10.1 - 2026-12-14
+
 ### Fixed
 - PoE 2: the Runeshape Tome hotkey reads pages of skill and support gems; rewards poe.ninja has no price for (such as runeforged gems) say "no price".
 
