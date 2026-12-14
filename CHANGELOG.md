@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: the Runeshape Tome prices rows that the text recognition reads in pieces, and more rows under the mouse cursor, checked against the game's own lists of tome rewards.
+
 ## 0.11.1 - 2026-12-14
 
 ### Fixed

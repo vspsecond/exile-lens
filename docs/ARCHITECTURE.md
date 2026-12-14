@@ -37,9 +37,12 @@ price next to its row, over the game, which keeps focus. The game draws its
 cursor into the picture, a disc that hides the letters under it: when it
 makes Windows read the whole picture askew, the core reads it again with
 the cursor painted over, and the UI prices a row under the cursor only when
-its item is still clear (its tag asks to move the cursor otherwise). Esc
-(which the game still gets, so the tome closes too) or a click in the game
-hides these prices.
+its item is still clear (its tag asks to move the cursor otherwise). The UI
+joins rows Windows reads in pieces. The game data's lists of tome rewards
+(`remnants.json`, shipped with the PoE 2 UI) tell which rewards a page can
+show between the rows read clearly. A row the cursor or the OCR spoiled is
+read against only those. Esc (which the game still gets, so the tome closes
+too) or a click in the game hides these prices.
 
 ## Modules (`src-tauri/src`)
 
