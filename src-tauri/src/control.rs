@@ -14,4 +14,6 @@ pub trait OverlayControl: Send + Sync {
     fn was_used_recently(&self) -> bool;
     /// The game window of this overlay is the foreground window.
     fn is_game_active(&self) -> bool;
+    /// The overlay window (HWND as isize), once created.
+    fn overlay_hwnd(&self) -> Option<isize>;
 }

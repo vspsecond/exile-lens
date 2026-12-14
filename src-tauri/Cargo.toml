@@ -38,6 +38,8 @@ tauri-plugin-updater = "2.14"
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5.4"
 webview2-com = "0.39"
+# screen_text.rs: keeps the overlay out of its picture (Windows 10 2004+)
+windows-version = "0.1"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
@@ -53,6 +55,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Ole",
   "Win32_System_Variant",
   # screen_text.rs: Windows' own text recognition
+  "Win32_Graphics_Dwm",
   "Foundation",
   "Foundation_Collections",
   "Globalization",

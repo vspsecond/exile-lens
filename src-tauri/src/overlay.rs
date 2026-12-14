@@ -785,6 +785,9 @@ impl OverlayControl for GameOverlay {
     fn is_game_active(&self) -> bool {
         self.machine.lock().game_active
     }
+    fn overlay_hwnd(&self) -> Option<isize> {
+        self.hwnd()
+    }
 }
 
 /// Builds the overlay WebView window (hidden) and returns its HWND.

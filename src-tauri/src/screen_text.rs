@@ -88,16 +88,21 @@ pub fn downscale_factor(width: i32, height: i32, max_dim: i32) -> i32 {
     }
 }
 
-/// Copy the game window's client area and read its text.
-pub fn read(bounds: Rect, lang: &str) -> Result<ScreenText, ReadError> {
+/// Copy the game window's client area and read its text. `exclude`: our
+/// overlay window, kept out of the picture while it stays on screen.
+pub fn read(bounds: Rect, lang: &str, exclude: Option<isize>) -> Result<ScreenText, ReadError> {
     #[cfg(windows)]
     {
-        let pixels = win::capture(bounds).ok_or(ReadError::Capture)?;
+        let pixels = {
+            let _hidden = exclude.and_then(win::HiddenFromCapture::new);
+            win::capture(bounds)
+        }
+        .ok_or(ReadError::Capture)?;
         win::recognize(pixels, bounds.width, bounds.height, lang)
     }
     #[cfg(not(windows))]
     {
-        let _ = (bounds, lang);
+        let _ = (bounds, lang, exclude);
         Err(ReadError::Capture)
     }
 }
@@ -112,10 +117,43 @@ mod win {
     use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::Streams::DataWriter;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::DwmFlush;
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
         SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
     };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    };
+
+    /// Windows 10 2004, the first with `WDA_EXCLUDEFROMCAPTURE`: older ones
+    /// black the window out instead, which would hide the game behind it.
+    const EXCLUDE_FROM_CAPTURE_BUILD: u32 = 19041;
+
+    /// Keeps a window of ours out of screen copies while it stays on screen
+    /// (the overlay: price tags next to the rows would be read with them).
+    pub(super) struct HiddenFromCapture(HWND);
+
+    impl HiddenFromCapture {
+        pub(super) fn new(hwnd: isize) -> Option<Self> {
+            if hwnd == 0 || windows_version::OsVersion::current().build < EXCLUDE_FROM_CAPTURE_BUILD
+            {
+                return None;
+            }
+            let hwnd = HWND(hwnd as *mut c_void);
+            unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) }.ok()?;
+            // applies from the next frame DWM composes
+            let _ = unsafe { DwmFlush() };
+            Some(Self(hwnd))
+        }
+    }
+
+    impl Drop for HiddenFromCapture {
+        fn drop(&mut self) {
+            let _ = unsafe { SetWindowDisplayAffinity(self.0, WDA_NONE) };
+        }
+    }
 
     /// BGRA pixels (top-down rows) of a screen rectangle.
     pub(super) fn capture(b: Rect) -> Option<Vec<u8>> {

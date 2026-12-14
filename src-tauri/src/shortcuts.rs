@@ -325,8 +325,8 @@ impl Inner {
     }
 
     /// One picture of the game window, read on a blocking worker; the text
-    /// goes to the UI only (never logged), then the overlay takes focus so
-    /// the result can be read and closed with Esc.
+    /// goes to the UI only (never logged). The UI shows the result over the
+    /// game, which keeps focus; Esc in the game hides it.
     async fn read_screen_text(self: &Arc<Self>, target: &str) {
         let Some(bounds) = self.tracker.bounds(self.game) else {
             return;
@@ -336,13 +336,15 @@ impl Inner {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
         let language = self.settings.lock().language.clone();
+        // the result of the last read on screen would be read with the page
+        let overlay = self.overlay.overlay_hwnd();
         let inner = self.clone();
         let Ok((position, cursor, result, elapsed)) =
             tauri::async_runtime::spawn_blocking(move || {
                 let (x, y) = input::cursor_pos();
                 let scale = inner.registrar.scale_factor_at(x, y);
                 let started = Instant::now();
-                let result = screen_text::read(bounds, &language);
+                let result = screen_text::read(bounds, &language, overlay);
                 (
                     physical_to_dip(x, y, scale),
                     (x - bounds.x, y - bounds.y),
@@ -387,11 +389,8 @@ impl Inner {
             Target::LastActive,
             IpcEvent::new("MAIN->CLIENT::ocr-text", payload),
         );
-        // shown in the price check: Esc in the game closes it
+        // shown over the game without focus: Esc in the game hides it
         self.area_tracker.price_check_shown();
-        if self.overlay.was_used_recently() {
-            self.overlay.assert_overlay_active();
-        }
     }
 
     /// `stashSearch` (text-box.ts) with `assertGameActive`: give focus back to

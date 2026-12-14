@@ -6,6 +6,12 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- PoE 2: the Runeshape Tome hotkey no longer opens a window: the prices appear only next to the rows, the game keeps focus (no pause), and Esc hides them.
+
+### Fixed
+- PoE 2: Runeshape Tome rows whose "1x" the screen text misreads (such as "nx") are priced.
+
 ## 0.9.0 - 2026-12-14
 
 ### Changed
