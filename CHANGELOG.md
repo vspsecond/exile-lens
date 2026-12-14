@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.13.0 - 2026-12-14
+
 ### Changed
 - PoE 2: the joke on a Runeshape Tome reward with no price suits the item: Headhunter jokes on a unique belt, "5 random currency" on currency, and their own for runes, gems and alloys.
 
