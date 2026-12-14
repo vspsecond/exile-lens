@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.11.5 - 2026-12-14
+
 ### Fixed
 - PoE 2: the Runeshape Tome is priced in the Russian game too: the count after a reward's name ("Рунный сплав (2)") is read as its count, also under the mouse cursor.
 
