@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.9.0 - 2026-12-14
+
 ### Changed
 - PoE 2: the Runeshape Tome hotkey also shows each reward's value right next to its row on the page, the most valuable one in gold.
 
