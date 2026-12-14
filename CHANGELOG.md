@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.11.3 - 2026-12-14
+
 ### Fixed
 - PoE 2: Runeshape Tome prices stay next to their rows, and rows the text recognition missed now and then are found: the screen is read three ways at once.
 
