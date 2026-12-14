@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.11.4 - 2026-12-14
+
 ### Fixed
 - PoE 2: traps no longer list "Grants Skill: Shrapnel Trap" as an unrecognized modifier, in every game language.
 
