@@ -343,11 +343,12 @@ impl Inner {
             tauri::async_runtime::spawn_blocking(move || {
                 let (x, y) = input::cursor_pos();
                 let scale = inner.registrar.scale_factor_at(x, y);
+                let cursor = (x - bounds.x, y - bounds.y);
                 let started = Instant::now();
-                let result = screen_text::read(bounds, &language, overlay);
+                let result = screen_text::read(bounds, &language, overlay, cursor);
                 (
                     physical_to_dip(x, y, scale),
-                    (x - bounds.x, y - bounds.y),
+                    cursor,
                     result,
                     started.elapsed(),
                 )
@@ -367,10 +368,15 @@ impl Inner {
         match result {
             Ok(text) => {
                 log::info!(
-                    "[{}] screen text: {} lines in {} ms",
+                    "[{}] screen text: {} lines in {} ms{}",
                     self.game.id(),
                     text.lines.len(),
-                    elapsed.as_millis()
+                    elapsed.as_millis(),
+                    if text.reread {
+                        ", read again with the cursor painted over"
+                    } else {
+                        ""
+                    }
                 );
                 payload["paragraphs"] = text.lines.iter().map(|l| l.text.clone()).collect();
                 payload["lines"] = serde_json::to_value(&text.lines).unwrap_or_default();

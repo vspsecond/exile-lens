@@ -25,6 +25,8 @@ pub struct ScreenText {
     pub lines: Vec<TextLine>,
     pub width: i32,
     pub height: i32,
+    /// Read a second time, with the game's cursor painted over.
+    pub reread: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +80,60 @@ pub fn pick_language(installed: &[String], lang: &str) -> Option<String> {
     })
 }
 
+/// The radius of the disc the game draws as its cursor, as a share of the
+/// window's height (40 px at 1440p, plus its rim).
+const CURSOR_RADIUS: f32 = 0.032;
+
+/// The cursor over the page can make Windows read the whole picture askew,
+/// every line garbled: a text angle above this (degrees) means it did.
+const MAX_TEXT_ANGLE: f64 = 1.0;
+
+/// The cursor's radius in a picture of a window `height` pixels high.
+pub fn cursor_radius(height: i32) -> i32 {
+    (height as f32 * CURSOR_RADIUS).round() as i32
+}
+
+/// Paints the game's cursor over (a disc of `radius` around `center`, in
+/// BGRA rows of `width`) with the colour of the ring just outside it.
+pub fn paint_over_cursor(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    center: (i32, i32),
+    radius: i32,
+) {
+    let (cx, cy) = center;
+    let pixel = |x: i32, y: i32| (y as usize * width as usize + x as usize) * 4;
+    let around = |r: i32| {
+        let xs = (cx - r).max(0)..=(cx + r).min(width - 1);
+        let ys = (cy - r).max(0)..=(cy + r).min(height - 1);
+        ys.flat_map(move |y| xs.clone().map(move |x| (x, y)))
+            .map(move |(x, y)| (x, y, (x - cx).pow(2) + (y - cy).pow(2)))
+    };
+    let ring = (radius + 2).pow(2)..=(radius + 6).pow(2);
+    let mut sum = [0u64; 3];
+    let mut count = 0u64;
+    for (x, y, d) in around(radius + 6) {
+        if ring.contains(&d) {
+            let i = pixel(x, y);
+            for (c, total) in sum.iter_mut().enumerate() {
+                *total += u64::from(pixels[i + c]);
+            }
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return;
+    }
+    let fill = sum.map(|total| (total / count) as u8);
+    for (x, y, d) in around(radius) {
+        if d <= radius * radius {
+            let i = pixel(x, y);
+            pixels[i..i + 3].copy_from_slice(&fill);
+        }
+    }
+}
+
 /// Integer factor that brings the larger side under `max_dim`.
 pub fn downscale_factor(width: i32, height: i32, max_dim: i32) -> i32 {
     let side = width.max(height);
@@ -89,8 +145,14 @@ pub fn downscale_factor(width: i32, height: i32, max_dim: i32) -> i32 {
 }
 
 /// Copy the game window's client area and read its text. `exclude`: our
-/// overlay window, kept out of the picture while it stays on screen.
-pub fn read(bounds: Rect, lang: &str, exclude: Option<isize>) -> Result<ScreenText, ReadError> {
+/// overlay window, kept out of the picture while it stays on screen;
+/// `cursor`: where the mouse is, in pixels of the picture.
+pub fn read(
+    bounds: Rect,
+    lang: &str,
+    exclude: Option<isize>,
+    cursor: (i32, i32),
+) -> Result<ScreenText, ReadError> {
     #[cfg(windows)]
     {
         let pixels = {
@@ -98,11 +160,11 @@ pub fn read(bounds: Rect, lang: &str, exclude: Option<isize>) -> Result<ScreenTe
             win::capture(bounds)
         }
         .ok_or(ReadError::Capture)?;
-        win::recognize(pixels, bounds.width, bounds.height, lang)
+        win::recognize(pixels, bounds.width, bounds.height, lang, cursor)
     }
     #[cfg(not(windows))]
     {
-        let _ = (bounds, lang, exclude);
+        let _ = (bounds, lang, exclude, cursor);
         Err(ReadError::Capture)
     }
 }
@@ -248,10 +310,11 @@ mod win {
     }
 
     pub(super) fn recognize(
-        pixels: Vec<u8>,
+        mut pixels: Vec<u8>,
         width: i32,
         height: i32,
         lang: &str,
+        cursor: (i32, i32),
     ) -> Result<ScreenText, ReadError> {
         let tag =
             super::pick_language(&installed_languages(), lang).ok_or(ReadError::NoLanguage)?;
@@ -259,16 +322,50 @@ mod win {
         let language = Language::CreateLanguage(&HSTRING::from(tag)).map_err(fail)?;
         let engine = OcrEngine::TryCreateFromLanguage(&language).map_err(fail)?;
 
+        let (lines, angle) = read_lines(&engine, &pixels, width, height)?;
+        // read askew because of the cursor: again without it
+        let (x, y) = cursor;
+        let askew = angle.is_some_and(|angle| angle.abs() > super::MAX_TEXT_ANGLE);
+        if askew && (0..width).contains(&x) && (0..height).contains(&y) {
+            let radius = super::cursor_radius(height);
+            super::paint_over_cursor(&mut pixels, width, height, cursor, radius);
+            if let Ok((lines, _)) = read_lines(&engine, &pixels, width, height) {
+                return Ok(ScreenText {
+                    lines,
+                    width,
+                    height,
+                    reread: true,
+                });
+            }
+        }
+        Ok(ScreenText {
+            lines,
+            width,
+            height,
+            reread: false,
+        })
+    }
+
+    /// The lines Windows reads in a picture, and the angle it read them at.
+    fn read_lines(
+        engine: &OcrEngine,
+        pixels: &[u8],
+        width: i32,
+        height: i32,
+    ) -> Result<(Vec<TextLine>, Option<f64>), ReadError> {
+        let fail = |_| ReadError::Recognize;
         let max_dim = OcrEngine::MaxImageDimension().unwrap_or(2600) as i32;
         let factor = super::downscale_factor(width, height, max_dim);
+        let shrunk;
         let (pixels, w, h) = if factor > 1 {
-            shrink(&pixels, width, height, factor)
+            shrunk = shrink(pixels, width, height, factor);
+            (&shrunk.0[..], shrunk.1, shrunk.2)
         } else {
             (pixels, width, height)
         };
 
         let writer = DataWriter::new().map_err(fail)?;
-        writer.WriteBytes(&pixels).map_err(fail)?;
+        writer.WriteBytes(pixels).map_err(fail)?;
         let buffer = writer.DetachBuffer().map_err(fail)?;
         let bitmap = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(
             &buffer,
@@ -282,6 +379,7 @@ mod win {
             .RecognizeAsync(&bitmap)
             .and_then(|op| op.join())
             .map_err(fail)?;
+        let angle = result.TextAngle().and_then(|angle| angle.Value()).ok();
 
         let mut lines = Vec::new();
         for line in result.Lines().map_err(fail)? {
@@ -309,11 +407,7 @@ mod win {
                 height: ((y1 - y0) * scale).round() as i32,
             });
         }
-        Ok(ScreenText {
-            lines,
-            width,
-            height,
-        })
+        Ok((lines, angle))
     }
 }
 
@@ -337,5 +431,24 @@ mod tests {
         // never another language's reader: its text would be garbage
         assert_eq!(pick_language(&installed, "de"), None);
         assert_eq!(pick_language(&["english".to_string()], "en"), None);
+    }
+
+    #[test]
+    fn paints_the_cursor_over_with_the_colour_around_it() {
+        let (width, height) = (40, 30);
+        let mut pixels = [10u8, 20, 30, 255].repeat(width * height);
+        let at = |x: usize, y: usize| (y * width + x) * 4;
+        // a white disc in the corner, partly off the picture
+        for y in 0..6 {
+            for x in 0..6 {
+                pixels[at(x, y)..at(x, y) + 3].copy_from_slice(&[255; 3]);
+            }
+        }
+        paint_over_cursor(&mut pixels, width as i32, height as i32, (1, 1), 6);
+        assert_eq!(pixels[at(0, 0)..at(0, 0) + 4], [10, 20, 30, 255]);
+        assert_eq!(pixels[at(5, 3)..at(5, 3) + 4], [10, 20, 30, 255]);
+        // the cursor near the far corner: nothing to read outside the picture
+        paint_over_cursor(&mut pixels, width as i32, height as i32, (39, 29), 50);
+        assert_eq!(cursor_radius(1440), 46);
     }
 }

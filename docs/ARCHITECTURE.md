@@ -33,9 +33,13 @@ opens as a separate window (`CLIENT->MAIN::open-browser`) because WebView2
 has no `<webview>` tag. The PoE 2 UI also has an `ocr-text` hotkey: the
 core answers with upstream's `MAIN->CLIENT::ocr-text` event, plus where
 each line is on the window. The UI draws each Runeshape Tome reward's
-price next to its row, over the game, which keeps focus. Esc (which the
-game still gets, so the tome closes too) or a click in the game hides these
-prices.
+price next to its row, over the game, which keeps focus. The game draws its
+cursor into the picture, a disc that hides the letters under it: when it
+makes Windows read the whole picture askew, the core reads it again with
+the cursor painted over, and the UI prices a row under the cursor only when
+its item is still clear (its tag asks to move the cursor otherwise). Esc
+(which the game still gets, so the tome closes too) or a click in the game
+hides these prices.
 
 ## Modules (`src-tauri/src`)
 
