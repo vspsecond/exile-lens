@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- PoE 2: a Runeshape Tome reward with no price shows a joke instead of "no price" ("Headhunter for 5 random currency + 5 ex"), in grey italics so it never passes for a price.
+
 ## 0.11.5 - 2026-12-14
 
 ### Fixed
