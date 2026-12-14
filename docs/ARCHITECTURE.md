@@ -44,7 +44,9 @@ reads deciding where they disagree (`readPage`). The cursor is a disc the
 game draws into the picture, hiding the letters under it: the UI prices a
 row under it only when its item is still clear (its tag asks to move the
 cursor otherwise). The UI joins rows Windows reads in pieces and cuts off
-the tome's frame read as letters after a row. The game data's lists of
+the tome's frame read as letters after a row. A row shows its count before
+the name ("2x Runic Alloy") or, as the Russian game writes it, after the
+name ("Рунный сплав (2)"). The game data's lists of
 tome rewards (`remnants.json`, shipped with the PoE 2 UI) tell which
 rewards a page can show between the rows read clearly. A row the cursor or
 the OCR spoiled is read against only those. Esc (which the game still gets,

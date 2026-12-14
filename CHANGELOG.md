@@ -6,6 +6,12 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: the Runeshape Tome is priced in the Russian game too: the count after a reward's name ("Рунный сплав (2)") is read as its count, also under the mouse cursor.
+
+### Updated
+- PoE 2: the new league's items (Sable Edge, Molten Tenet, Covetous Blade and others) are recognized in the Russian game.
+
 ## 0.11.4 - 2026-12-14
 
 ### Fixed
