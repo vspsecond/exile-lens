@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.11.1 - 2026-12-14
+
 ### Fixed
 - PoE 2: a Runeshape Tome row under the mouse cursor no longer gets a wrong item or count: it is priced when its item is still clear (per item if the cursor hides the count), otherwise its tag asks you to move the cursor. A page the cursor made unreadable is read again.
 
