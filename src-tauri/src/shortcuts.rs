@@ -368,18 +368,15 @@ impl Inner {
         match result {
             Ok(text) => {
                 log::info!(
-                    "[{}] screen text: {} lines in {} ms{}",
+                    "[{}] screen text: {} lines in {} ms, {} reads",
                     self.game.id(),
                     text.lines.len(),
                     elapsed.as_millis(),
-                    if text.reread {
-                        ", read again with the cursor painted over"
-                    } else {
-                        ""
-                    }
+                    1 + text.other_reads.len()
                 );
                 payload["paragraphs"] = text.lines.iter().map(|l| l.text.clone()).collect();
                 payload["lines"] = serde_json::to_value(&text.lines).unwrap_or_default();
+                payload["otherReads"] = serde_json::to_value(&text.other_reads).unwrap_or_default();
                 payload["width"] = text.width.into();
                 payload["height"] = text.height.into();
             }

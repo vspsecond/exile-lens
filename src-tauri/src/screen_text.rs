@@ -3,10 +3,13 @@
 //!
 //! On the key press only: one picture of the game window's client area
 //! (GDI copy of what is on screen), read by Windows' own text recognition
-//! (`Windows.Media.Ocr`) on this PC. The picture is dropped right after;
-//! the text goes only to the app's own UI, never to a log, a file or the
-//! network. Upstream reads Heist gems the same way with Tesseract
-//! (`main/src/vision`), which needs files the player downloads by hand.
+//! (`Windows.Media.Ocr`) on this PC, three ways at once: as it is, in
+//! another tone and at another size. Windows reads each a bit differently
+//! and now and then one askew or not at all; the UI takes the rows any of
+//! them read. The picture is dropped right after; the text goes only to
+//! the app's own UI, never to a log, a file or the network. Upstream reads
+//! Heist gems the same way with Tesseract (`main/src/vision`), which needs
+//! files the player downloads by hand.
 
 use crate::types::Rect;
 use serde::Serialize;
@@ -22,11 +25,13 @@ pub struct TextLine {
 }
 
 pub struct ScreenText {
+    /// The picture as it was copied, read.
     pub lines: Vec<TextLine>,
+    /// The same picture read again, changed a little: the game's cursor
+    /// painted over, another tone, another size.
+    pub other_reads: Vec<Vec<TextLine>>,
     pub width: i32,
     pub height: i32,
-    /// Read a second time, with the game's cursor painted over.
-    pub reread: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,10 +89,6 @@ pub fn pick_language(installed: &[String], lang: &str) -> Option<String> {
 /// window's height (40 px at 1440p, plus its rim).
 const CURSOR_RADIUS: f32 = 0.032;
 
-/// The cursor over the page can make Windows read the whole picture askew,
-/// every line garbled: a text angle above this (degrees) means it did.
-const MAX_TEXT_ANGLE: f64 = 1.0;
-
 /// The cursor's radius in a picture of a window `height` pixels high.
 pub fn cursor_radius(height: i32) -> i32 {
     (height as f32 * CURSOR_RADIUS).round() as i32
@@ -132,6 +133,108 @@ pub fn paint_over_cursor(
             pixels[i..i + 3].copy_from_slice(&fill);
         }
     }
+}
+
+/// A word's box in a picture Windows read, in its pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WordBox {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// The share of a word's slant that Windows adds to its height when it reads
+/// a straight picture askew (measured on Runeshape Tome pages).
+const SLANT: f32 = 0.65;
+
+/// Windows may take a straight picture for turned (`angle` degrees,
+/// clockwise) and read it so: it gives each word where it stands in the
+/// picture turned straight, as tall as its slant there. The word back where
+/// it is in the picture, turned around the picture's `center`.
+pub fn unturn(word: WordBox, angle: f64, center: (f32, f32)) -> WordBox {
+    if angle == 0.0 {
+        return word;
+    }
+    let (sin, cos) = (angle as f32).to_radians().sin_cos();
+    let mx = word.x + word.width / 2.0 - center.0;
+    let my = word.y + word.height / 2.0 - center.1;
+    let x = center.0 + mx * cos - my * sin;
+    let y = center.1 + mx * sin + my * cos;
+    let height = (word.height - SLANT * word.width * sin.abs()).max(word.height / 2.0);
+    WordBox {
+        x: x - word.width / 2.0,
+        y: y - height / 2.0,
+        width: word.width,
+        height,
+    }
+}
+
+/// The other tone a picture is read in: lighter middle tones, more contrast.
+const TONE_GAMMA: f32 = 0.8;
+const TONE_CONTRAST: f32 = 1.2;
+
+/// The picture (BGRA) in the other tone.
+pub fn tone(pixels: &mut [u8]) {
+    let curve: [u8; 256] = std::array::from_fn(|v| {
+        let t = 255.0 * (v as f32 / 255.0).powf(TONE_GAMMA);
+        ((t - 128.0) * TONE_CONTRAST + 128.0)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    });
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        for c in &mut pixel[..3] {
+            *c = curve[*c as usize];
+        }
+    }
+}
+
+const LARGER: f32 = 1.25;
+const SMALLER: f32 = 0.9;
+/// The size of a last read when the others found no text at all.
+const LAST: f32 = 0.8;
+
+/// The other size a picture is read at: larger, or smaller when the text is
+/// large already (above 1440p) or Windows reads no larger pictures.
+pub fn other_size(width: i32, height: i32, max_dim: i32) -> f32 {
+    let side = width.max(height) as f32 * LARGER;
+    if height <= 1440 && side <= max_dim as f32 {
+        LARGER
+    } else {
+        SMALLER
+    }
+}
+
+/// The picture (BGRA rows of `width`) `scale` times as large, bilinear.
+pub fn resize(pixels: &[u8], width: i32, height: i32, scale: f32) -> (Vec<u8>, i32, i32) {
+    let (w, h) = (width.max(1) as usize, height.max(1) as usize);
+    let nw = ((w as f32 * scale).round() as usize).max(1);
+    let nh = ((h as f32 * scale).round() as usize).max(1);
+    // for each new pixel along a side: the two old ones and the second's weight
+    let along = |n: usize, len: usize| -> Vec<(usize, usize, f32)> {
+        (0..n)
+            .map(|i| {
+                let at = ((i as f32 + 0.5) / scale - 0.5).clamp(0.0, (len - 1) as f32);
+                let first = at as usize;
+                (first, (first + 1).min(len - 1), at - first as f32)
+            })
+            .collect()
+    };
+    let (xs, ys) = (along(nw, w), along(nh, h));
+    let mut out = vec![0u8; nw * nh * 4];
+    for (y, &(y0, y1, fy)) in ys.iter().enumerate() {
+        for (x, &(x0, x1, fx)) in xs.iter().enumerate() {
+            let o = (y * nw + x) * 4;
+            for c in 0..3 {
+                let at = |px: usize, py: usize| f32::from(pixels[(py * w + px) * 4 + c]);
+                let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
+                let bottom = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
+                out[o + c] = (top * (1.0 - fy) + bottom * fy).round() as u8;
+            }
+            out[o + 3] = 255;
+        }
+    }
+    (out, nw as i32, nh as i32)
 }
 
 /// Integer factor that brings the larger side under `max_dim`.
@@ -310,7 +413,7 @@ mod win {
     }
 
     pub(super) fn recognize(
-        mut pixels: Vec<u8>,
+        pixels: Vec<u8>,
         width: i32,
         height: i32,
         lang: &str,
@@ -318,43 +421,73 @@ mod win {
     ) -> Result<ScreenText, ReadError> {
         let tag =
             super::pick_language(&installed_languages(), lang).ok_or(ReadError::NoLanguage)?;
-        let fail = |_| ReadError::Recognize;
-        let language = Language::CreateLanguage(&HSTRING::from(tag)).map_err(fail)?;
-        let engine = OcrEngine::TryCreateFromLanguage(&language).map_err(fail)?;
-
-        let (lines, angle) = read_lines(&engine, &pixels, width, height)?;
-        // read askew because of the cursor: again without it
+        let max_dim = OcrEngine::MaxImageDimension().unwrap_or(2600) as i32;
+        // the other reads leave out the game's cursor, which can make Windows
+        // read the whole picture askew
+        let mut changed = pixels.clone();
         let (x, y) = cursor;
-        let askew = angle.is_some_and(|angle| angle.abs() > super::MAX_TEXT_ANGLE);
-        if askew && (0..width).contains(&x) && (0..height).contains(&y) {
+        if (0..width).contains(&x) && (0..height).contains(&y) {
             let radius = super::cursor_radius(height);
-            super::paint_over_cursor(&mut pixels, width, height, cursor, radius);
-            if let Ok((lines, _)) = read_lines(&engine, &pixels, width, height) {
-                return Ok(ScreenText {
-                    lines,
-                    width,
-                    height,
-                    reread: true,
-                });
-            }
+            super::paint_over_cursor(&mut changed, width, height, cursor, radius);
+        }
+        let size = super::other_size(width, height, max_dim);
+        let read = |pixels: &[u8], w: i32, h: i32, scale: f32| {
+            read_lines(&tag, pixels, w, h, scale, max_dim)
+        };
+        // at once: each read keeps one core busy for about 0.1 s at 1440p
+        let (first, toned, sized) = std::thread::scope(|scope| {
+            let toned = scope.spawn(|| {
+                let mut toned = changed.clone();
+                super::tone(&mut toned);
+                read(&toned, width, height, 1.0)
+            });
+            let sized = scope.spawn(|| {
+                let (sized, w, h) = super::resize(&changed, width, height, size);
+                read(&sized, w, h, size)
+            });
+            let first = read(&pixels, width, height, 1.0);
+            (first, joined(toned), joined(sized))
+        });
+        let mut others = vec![toned, sized];
+        // no text in any read: Windows found none where there was some; once
+        // more, smaller
+        let found = |read: &Result<Vec<TextLine>, ReadError>| {
+            read.as_ref().is_ok_and(|lines| !lines.is_empty())
+        };
+        if !found(&first) && !others.iter().any(found) {
+            let (last, w, h) = super::resize(&changed, width, height, super::LAST);
+            others.push(read(&last, w, h, super::LAST));
+        }
+        if first.is_err() && others.iter().all(Result::is_err) {
+            return Err(ReadError::Recognize);
         }
         Ok(ScreenText {
-            lines,
+            lines: first.unwrap_or_default(),
+            other_reads: others.into_iter().filter_map(Result::ok).collect(),
             width,
             height,
-            reread: false,
         })
     }
 
-    /// The lines Windows reads in a picture, and the angle it read them at.
+    fn joined<T>(
+        read: std::thread::ScopedJoinHandle<'_, Result<T, ReadError>>,
+    ) -> Result<T, ReadError> {
+        read.join().unwrap_or(Err(ReadError::Recognize))
+    }
+
+    /// The lines Windows reads in a picture `scale` times the size of the
+    /// copied window, in pixels of the window.
     fn read_lines(
-        engine: &OcrEngine,
+        language: &str,
         pixels: &[u8],
         width: i32,
         height: i32,
-    ) -> Result<(Vec<TextLine>, Option<f64>), ReadError> {
+        scale: f32,
+        max_dim: i32,
+    ) -> Result<Vec<TextLine>, ReadError> {
         let fail = |_| ReadError::Recognize;
-        let max_dim = OcrEngine::MaxImageDimension().unwrap_or(2600) as i32;
+        let language = Language::CreateLanguage(&HSTRING::from(language)).map_err(fail)?;
+        let engine = OcrEngine::TryCreateFromLanguage(&language).map_err(fail)?;
         let factor = super::downscale_factor(width, height, max_dim);
         let shrunk;
         let (pixels, w, h) = if factor > 1 {
@@ -379,7 +512,14 @@ mod win {
             .RecognizeAsync(&bitmap)
             .and_then(|op| op.join())
             .map_err(fail)?;
-        let angle = result.TextAngle().and_then(|angle| angle.Value()).ok();
+        // read askew: each word back where it is
+        let angle = result
+            .TextAngle()
+            .and_then(|angle| angle.Value())
+            .unwrap_or(0.0);
+        let center = (w as f32 / 2.0, h as f32 / 2.0);
+        // back to the window's pixels: the shrink, then the picture's size
+        let to_window = factor as f32 / scale;
 
         let mut lines = Vec::new();
         for line in result.Lines().map_err(fail)? {
@@ -388,26 +528,32 @@ mod win {
             if let Ok(words) = line.Words() {
                 for word in words {
                     if let Ok(r) = word.BoundingRect() {
-                        x0 = x0.min(r.X);
-                        y0 = y0.min(r.Y);
-                        x1 = x1.max(r.X + r.Width);
-                        y1 = y1.max(r.Y + r.Height);
+                        let word = super::WordBox {
+                            x: r.X,
+                            y: r.Y,
+                            width: r.Width,
+                            height: r.Height,
+                        };
+                        let b = super::unturn(word, angle, center);
+                        x0 = x0.min(b.x);
+                        y0 = y0.min(b.y);
+                        x1 = x1.max(b.x + b.width);
+                        y1 = y1.max(b.y + b.height);
                     }
                 }
             }
             if x0 > x1 {
                 continue;
             }
-            let scale = factor as f32;
             lines.push(TextLine {
                 text: text.to_string(),
-                x: (x0 * scale).round() as i32,
-                y: (y0 * scale).round() as i32,
-                width: ((x1 - x0) * scale).round() as i32,
-                height: ((y1 - y0) * scale).round() as i32,
+                x: (x0 * to_window).round() as i32,
+                y: (y0 * to_window).round() as i32,
+                width: ((x1 - x0) * to_window).round() as i32,
+                height: ((y1 - y0) * to_window).round() as i32,
             });
         }
-        Ok((lines, angle))
+        Ok(lines)
     }
 }
 
@@ -450,5 +596,26 @@ mod tests {
         // the cursor near the far corner: nothing to read outside the picture
         paint_over_cursor(&mut pixels, width as i32, height as i32, (39, 29), 50);
         assert_eq!(cursor_radius(1440), 46);
+    }
+
+    #[test]
+    fn puts_the_words_of_a_picture_read_askew_back_in_place() {
+        // "Skill:" on a tome page, as Windows gave it in a 1861x1075 picture
+        // it read turned 6.5 degrees, and where it is
+        let read = WordBox {
+            x: 267.0,
+            y: 402.0,
+            width: 52.0,
+            height: 25.0,
+        };
+        let word = unturn(read, 6.5, (930.5, 537.5));
+        let (x, y) = (word.x + word.width / 2.0, word.y + word.height / 2.0);
+        assert!(
+            (x - 310.5).abs() < 2.0 && (y - 343.0).abs() < 3.0,
+            "{word:?}"
+        );
+        assert!((word.height - 20.0).abs() < 3.0, "{word:?}");
+        // read straight: as given
+        assert_eq!(unturn(read, 0.0, (930.5, 537.5)), read);
     }
 }

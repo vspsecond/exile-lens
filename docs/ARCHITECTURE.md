@@ -33,16 +33,22 @@ opens as a separate window (`CLIENT->MAIN::open-browser`) because WebView2
 has no `<webview>` tag. The PoE 2 UI also has an `ocr-text` hotkey: the
 core answers with upstream's `MAIN->CLIENT::ocr-text` event, plus where
 each line is on the window. The UI draws each Runeshape Tome reward's
-price next to its row, over the game, which keeps focus. The game draws its
-cursor into the picture, a disc that hides the letters under it: when it
-makes Windows read the whole picture askew, the core reads it again with
-the cursor painted over, and the UI prices a row under the cursor only when
-its item is still clear (its tag asks to move the cursor otherwise). The UI
-joins rows Windows reads in pieces. The game data's lists of tome rewards
-(`remnants.json`, shipped with the PoE 2 UI) tell which rewards a page can
-show between the rows read clearly. A row the cursor or the OCR spoiled is
-read against only those. Esc (which the game still gets, so the tome closes
-too) or a click in the game hides these prices.
+price next to its row, over the game, which keeps focus. Windows reads a
+picture a bit differently each time, now and then askew (every line
+garbled, the words it still reads given where they would stand in the
+picture turned straight) or not at all. So the core reads the picture three
+ways at once: as it is, in another tone and at another size, the last two
+with the game's cursor painted over. It puts the words of a read taken for
+askew back where they are, and the UI takes the rows any read found, most
+reads deciding where they disagree (`readPage`). The cursor is a disc the
+game draws into the picture, hiding the letters under it: the UI prices a
+row under it only when its item is still clear (its tag asks to move the
+cursor otherwise). The UI joins rows Windows reads in pieces and cuts off
+the tome's frame read as letters after a row. The game data's lists of
+tome rewards (`remnants.json`, shipped with the PoE 2 UI) tell which
+rewards a page can show between the rows read clearly. A row the cursor or
+the OCR spoiled is read against only those. Esc (which the game still gets,
+so the tome closes too) or a click in the game hides these prices.
 
 ## Modules (`src-tauri/src`)
 
@@ -56,7 +62,7 @@ too) or a click in the game hides these prices.
 | `input.rs` | low-level keyboard and mouse hooks, key taps (`SendInput`) |
 | `shortcuts.rs` | hotkeys: price check, Expedition tome, chat commands, stash search, stash tab scrolling |
 | `clipboard.rs` | copy the hovered item and restore the clipboard |
-| `screen_text.rs` | on the Expedition key only: one picture of the game window (our overlay kept out of it), read with Windows' text recognition (PoE 2 Runeshape Tome) |
+| `screen_text.rs` | on the Expedition key only: one picture of the game window (our overlay kept out of it), read three ways at once with Windows' text recognition (PoE 2 Runeshape Tome) |
 | `area_tracker.rs` | closes the price check on Esc or when the mouse leaves it, the tome prices on Esc or a click in the game |
 | `visibility.rs` | hold Alt to hide the overlay |
 | `game_config.rs` | reads the game's `production_Config.ini` for key bindings |
