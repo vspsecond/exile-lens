@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: Runeshape Tome rows without a price, such as Unique Jewellery, Verisium Pile or a Boon, show a joke instead of nothing
+
 ## 0.13.1 - 2026-12-15
 
 ### Fixed
