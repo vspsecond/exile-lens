@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: the price check shows the poe.ninja price of the league's Forgemarks and Bloodmarks currency (Incurable Hide, bloodvials, gold, iron)
+
 ## 0.13.0 - 2026-12-14
 
 ### Changed
