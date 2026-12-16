@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2 gems that showed no picture in the price check now have one
+
 ## 0.13.2 - 2026-12-15
 
 ### Fixed
