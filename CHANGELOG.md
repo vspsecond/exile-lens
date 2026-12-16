@@ -6,6 +6,12 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2 bases, uniques and runes that showed no picture in the price check now have one
+
+### Updated
+- The newest PoE 2 Runeforged bases, Killjoy and Zerphi's Serape forms and Legacy runes are recognized
+
 ## 0.13.4 - 2026-12-16
 
 ### Fixed
