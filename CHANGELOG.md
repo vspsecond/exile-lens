@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.13.5 - 2026-12-16
+
 ### Fixed
 - PoE 2 bases, uniques and runes that showed no picture in the price check now have one
 
