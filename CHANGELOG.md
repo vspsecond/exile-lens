@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- New PoE 2 lineage supports such as Silas' Hunger show their picture in the price check
+
 ## 0.13.3 - 2026-12-16
 
 ### Fixed
