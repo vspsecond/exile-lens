@@ -55,6 +55,18 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
             "br.pathofexile.com",
             "fr.pathofexile.com",
             "th.pathofexile.com",
+            // the PoE 2 trade site and API since 1.0 (the leagues list stays on pathofexile.com)
+            "www.pathofexile2.com",
+            "pathofexile2.com",
+            "ru.pathofexile2.com",
+            "pathofexile2.tw",
+            "poe2.kakaogames.com",
+            "jp.pathofexile2.com",
+            "de.pathofexile2.com",
+            "es.pathofexile2.com",
+            "br.pathofexile2.com",
+            "fr.pathofexile2.com",
+            "th.pathofexile2.com",
             "poe.ninja",
             "www.poeprices.info",
             // TODO(remove-ee2-api): upstream dev's price cache; remove once poe.ninja has a
@@ -402,6 +414,24 @@ mod tests {
         assert_eq!(u.host_str(), Some("poe.ninja"));
         let u = target_url(Game::Poe1, "/proxy/poe.ninja//evil.com/x").unwrap();
         assert_eq!(u.host_str(), Some("poe.ninja"));
+    }
+
+    #[test]
+    fn poe2_trade_hosts() {
+        for host in [
+            "www.pathofexile2.com",
+            "pathofexile2.com",
+            "ru.pathofexile2.com",
+            "poe2.kakaogames.com",
+        ] {
+            let t = format!("/proxy/{host}/api/trade/search/poe2/Standard");
+            assert_eq!(target_url(Game::Poe2, &t).unwrap().host_str(), Some(host));
+            assert_eq!(
+                target_url(Game::Poe1, &t).unwrap_err(),
+                StatusCode::FORBIDDEN,
+                "{host}"
+            );
+        }
     }
 
     #[test]
