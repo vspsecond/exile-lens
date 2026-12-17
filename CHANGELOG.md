@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- New Year theme: snow, a string of lights and a Santa hat from 1 December to 14 January; Settings > General turns it off.
+
 ## 0.13.7 - 2026-12-17
 
 ### Updated
