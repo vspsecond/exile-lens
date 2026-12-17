@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- Russian PoE 2 client: Pale Sovereign's Demand, Flesh Crucible, Duality, Elemental Confluence and the new league's gems, bases, uniques and modifiers price check
+
 ## 0.13.5 - 2026-12-16
 
 ### Fixed
