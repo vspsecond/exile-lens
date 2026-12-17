@@ -88,8 +88,8 @@ see your IP address, and their own privacy policies apply.
 
 | Service | When | What it receives |
 |---|---|---|
-| pathofexile.com (Grinding Gear Games) | PoE 1 price check and trade window, league list | the search built from the item you check |
-| pathofexile2.com (Grinding Gear Games) | PoE 2 price check and trade window | the search built from the item you check |
+| pathofexile.com (Grinding Gear Games) | price check, league list, PoE 1 trade window | the search built from the item you check |
+| pathofexile2.com (Grinding Gear Games) | PoE 2 trade window | the search built from the item you check |
 | poe.ninja | on start and while running | requests for current prices |
 | poeprices.info | price prediction for rare items (PoE 1 and 2) | the item text of that item |
 | api.exiledexchange2.dev | PoE 2 prices | requests for current prices |
@@ -97,8 +97,8 @@ see your IP address, and their own privacy policies apply.
 | github.com | update check, every few hours | a request for the latest version file |
 
 If you choose the Taiwan or Korea realm in the settings, these requests go
-to that realm's site instead: pathofexile.tw or poe.kakaogames.com, and for
-PoE 2 pathofexile2.tw or poe2.kakaogames.com.
+to that realm's site instead (pathofexile.tw, or poe.kakaogames.com and, for
+the PoE 2 trade window, poe2.kakaogames.com).
 
 Cookies that these services set are kept in memory for the running app and
 are not shared with any other service.
