@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.14.1 - 2026-12-18
+
 ### Updated
 - PoE 2: game data and fixes from the original app (4 upstream commits).
 
