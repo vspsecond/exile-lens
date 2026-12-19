@@ -6,6 +6,16 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- PoE 2: the star in a price check saves the trade search; the saved searches widget checks its price again with one click (saved searches are stored on your PC, see the privacy policy)
+- PoE 2: hover a listing to see which of its stats are higher or lower than your item's
+- PoE 2: set a maximum price for the listings, next to the listing options
+- PoE 2: "Load more" under the trade listings shows the next ones
+
+### Fixed
+- PoE 2: attribute requirements on an item search for the same or a lower requirement
+- PoE 2: the maximum you type for waystone properties such as pack size or rarity is used in the search
+
 ## 0.14.1 - 2026-12-18
 
 ### Updated

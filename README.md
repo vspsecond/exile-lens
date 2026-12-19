@@ -6,6 +6,7 @@ right next to it. Exile Lens detects which game is in front and shows that
 game's price check, so one app covers both games.
 
 - Price check with the official trade site and poe.ninja
+- Saved trade searches: star a search and check its price again later (PoE 2)
 - Chat hotkeys (hideout, trade channel, your own commands)
 - Stash search buttons and hotkeys for saved searches (PoE 2)
 - Waystone map check and quick item links to the wiki, poe2db and more (PoE 2)

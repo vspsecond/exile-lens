@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 17 December 2026
+Last updated: 19 December 2026
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -44,7 +44,9 @@ mentions a key press (`src-tauri/src/input.rs`, `src-tauri/tests/privacy.rs`).
 Only when you press a price-check hotkey, Exile Lens copies the item under
 the cursor (Ctrl+C), reads that text and then puts back what was on your
 clipboard before. Text that is not a Path of Exile item is ignored. The item
-text is used for the price check only and is never logged or saved.
+text is used for the price check only and is never logged or saved. Only when
+you press the star in a Path of Exile 2 price check does the app keep that
+search (see "What stays on your PC").
 
 Chat commands and stash searches (on your hotkey or a click in the overlay)
 put their own text on the clipboard, paste it into the game and then put
@@ -67,6 +69,9 @@ In `%APPDATA%\com.vspsecond.exile-lens\`:
 - your settings (`poe1\config.json`, `poe2\config.json`), including the
   account name you may enter to mark your own listings; it is only compared
   on your PC and never sent;
+- in `poe2\config.json`, the searches you saved with the star (the newest
+  50, until you remove them): the item's name, the stats you selected, the
+  league, the search itself and the last prices found;
 - `exile-lens.log`: app events such as start-up, errors and which service
   answered. It never contains item text, clipboard text or key presses and
   is replaced on every start;
@@ -88,7 +93,7 @@ see your IP address, and their own privacy policies apply.
 
 | Service | When | What it receives |
 |---|---|---|
-| pathofexile.com (Grinding Gear Games) | price check, league list, PoE 1 trade window | the search built from the item you check |
+| pathofexile.com (Grinding Gear Games) | price check, saved search you check again, league list, PoE 1 trade window | the search built from the item you check |
 | pathofexile2.com (Grinding Gear Games) | PoE 2 trade window | the search built from the item you check |
 | poe.ninja | on start and while running | requests for current prices |
 | poeprices.info | price prediction for rare items (PoE 1 and 2) | the item text of that item |
@@ -104,9 +109,9 @@ Cookies that these services set are kept in memory for the running app and
 are not shared with any other service.
 
 Links you open go to your default browser, outside the app: the trade site
-from a price check, and in PoE 2 the item info links you set a hotkey for.
-poe2wiki.net and poe2db.tw get the item's name in the link; Craft of Exile
-and FilterBlade get the item's text.
+from a price check or a saved search, and in PoE 2 the item info links you
+set a hotkey for. poe2wiki.net and poe2db.tw get the item's name in the link;
+Craft of Exile and FilterBlade get the item's text.
 
 ## Auto-update
 
