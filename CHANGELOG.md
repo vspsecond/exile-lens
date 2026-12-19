@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.16.1 - 2026-12-19
+
 ### Fixed
 - PoE 1: Chinese life flasks and talismans with two names are recognised
 - PoE 2: the button and messages shown for an unknown item are translated
