@@ -1140,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "exile-lens"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "anyhow",
  "axum",
