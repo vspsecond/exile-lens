@@ -6,6 +6,12 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 1: Chinese life flasks and talismans with two names are recognised
+- PoE 2: the button and messages shown for an unknown item are translated
+- PoE 2: the bulk prices table shows CHAOS / BULK with even spacing, and large amounts no longer run into the slash
+- PoE 2: Russian items such as Заражённая плитка, Наряд аскета and Скипетр святыни are recognised, as are bases with two names in other languages
+
 ## 0.16.0 - 2026-12-19
 
 ### Added
