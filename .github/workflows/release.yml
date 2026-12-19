@@ -11,8 +11,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Pushes, the tag and the release use BOT_TOKEN, not this token.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -108,7 +109,7 @@ jobs:
     if: needs.plan.outputs.mode == 'build'
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
       # Build provenance: GitHub signs a statement that these files were
       # built by this workflow from this commit (gh attestation verify).
       id-token: write
@@ -163,7 +164,8 @@ jobs:
           }
           $out = "$env:RUNNER_TEMP/out"
           $setup = "Exile.Lens_${env:VERSION}_x64-setup.exe"
-          npx --yes @tauri-apps/cli@2 signer sign --app-version $env:VERSION "$out/$setup"
+          # exact version: this tool gets the signing key (same in build.ps1)
+          npx --yes @tauri-apps/cli@2.13.1 signer sign --app-version $env:VERSION "$out/$setup"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $manifest = [ordered]@{
             version   = $env:VERSION
