@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.15.0 - 2026-12-19
+
 ### Added
 - PoE 2: the star in a price check saves the trade search; the saved searches widget checks its price again with one click (saved searches are stored on your PC, see the privacy policy)
 - PoE 2: hover a listing to see which of its stats are higher or lower than your item's
