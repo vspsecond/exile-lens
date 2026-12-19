@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.16.0 - 2026-12-19
+
 ### Added
 - Starting Exile Lens a second time says that it is already running
 - A short message over the game says why nothing happened: no item copied, the clipboard in use, a hotkey that another program uses, settings that could not be saved
