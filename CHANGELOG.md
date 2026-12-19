@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: Thai items with fractured, desecrated or crafted modifiers can be price checked
+
 ## 0.16.1 - 2026-12-19
 
 ### Fixed
