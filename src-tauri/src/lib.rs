@@ -4,6 +4,7 @@
 
 pub mod control;
 pub mod logger;
+pub mod notice;
 pub mod types;
 
 // Local server for the UIs

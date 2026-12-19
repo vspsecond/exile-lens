@@ -28,17 +28,22 @@
 //!   the window.
 //! - `GameWindow.ts` `isActive` (+ 'active-change') is `subscribe_game_active`
 //!   / `OverlayControl::is_game_active`.
+//! - WebView2 runs the page in other processes. When one of them dies, the
+//!   overlay is started again (`recover`): the page is reloaded, or, without
+//!   its browser process, the window is built anew.
 
 use crate::control::OverlayControl;
 use crate::game_window::{GameTracker, GameWindowEvent};
 use crate::input::InputEvent;
 use crate::logger::Logger;
+use crate::notice::Notice;
 use crate::server::ServerHandle;
 use crate::types::{Game, IpcEvent, Rect, Target};
 use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -415,7 +420,48 @@ fn no_access_texts(game: Game) -> (&'static str, &'static str, &'static str) {
     }
 }
 
+/// Which WebView2 process died.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Crash {
+    /// The page's own process: the window is there, with an empty page.
+    Page,
+    /// The main browser process: the WebView in the window is closed.
+    Browser,
+}
+
+/// Stops an overlay that crashes again and again from restarting forever.
+#[derive(Default)]
+struct CrashLoop {
+    restarts: Vec<Instant>,
+}
+
+impl CrashLoop {
+    const MAX: usize = 3;
+    const WITHIN: Duration = Duration::from_secs(120);
+
+    fn may_restart(&mut self, now: Instant) -> bool {
+        self.restarts
+            .retain(|t| now.saturating_duration_since(*t) < Self::WITHIN);
+        if self.restarts.len() >= Self::MAX {
+            return false;
+        }
+        self.restarts.push(now);
+        true
+    }
+}
+
 type Creator = Box<dyn Fn() -> anyhow::Result<isize> + Send + Sync>;
+
+/// What needs the Tauri app (keeps `GameOverlay` non-generic).
+struct WindowActions {
+    create: Creator,
+    /// Give keyboard focus to the page inside the overlay.
+    focus_webview: Box<dyn Fn() + Send + Sync>,
+    reload: Box<dyn Fn() + Send + Sync>,
+    destroy: Box<dyn Fn() + Send + Sync>,
+    /// The window label is free again after `destroy`.
+    is_gone: Box<dyn Fn() -> bool + Send + Sync>,
+}
 
 pub struct GameOverlay {
     game: Game,
@@ -426,9 +472,8 @@ pub struct GameOverlay {
     /// Overlay HWND (0 = not created). Only changed under the `machine` lock.
     hwnd: Mutex<isize>,
     ignore_mouse: Mutex<Option<bool>>,
-    create_window: Creator,
-    /// Give keyboard focus to the page inside the overlay.
-    focus_webview: Box<dyn Fn() + Send + Sync>,
+    window: WindowActions,
+    told_no_window: AtomicBool,
     game_active_tx: watch::Sender<bool>,
 }
 
@@ -469,12 +514,8 @@ impl GameOverlay {
     ) -> Arc<Self> {
         let url = server.app_url();
         let origin = format!("http://127.0.0.1:{}", server.port);
-        let focus_app = app.clone();
-        let focus_label = format!("overlay-{}", game.id());
-        let focus_webview: Box<dyn Fn() + Send + Sync> =
-            Box::new(move || focus_webview_content(&focus_app, &focus_label));
-        let create_window: Creator =
-            Box::new(move || create_overlay_window(&app, game, &url, &origin));
+        let (crash_tx, crashes) = mpsc::unbounded_channel();
+        let window = window_actions(app, game, url, origin, crash_tx);
         let (game_active_tx, _) = watch::channel(false);
         let this = Arc::new(GameOverlay {
             game,
@@ -484,15 +525,15 @@ impl GameOverlay {
             machine: Mutex::new(Machine::new()),
             hwnd: Mutex::new(0),
             ignore_mouse: Mutex::new(None),
-            create_window,
-            focus_webview,
+            window,
+            told_no_window: AtomicBool::new(false),
             game_active_tx,
         });
         let server_events = server.subscribe();
         let foreground = tracker.subscribe_foreground();
         let task = this.clone();
         tauri::async_runtime::spawn(async move {
-            task.run(game_events, server_events, input, foreground)
+            task.run(game_events, server_events, input, foreground, crashes)
                 .await;
         });
         this
@@ -561,7 +602,7 @@ impl GameOverlay {
             }
             Op::FocusOverlay => {
                 native::force_foreground(hwnd);
-                (self.focus_webview)();
+                (self.window.focus_webview)();
             }
             Op::FocusGame => self.tracker.focus_game(self.game),
             Op::UpdateBounds => native::set_bounds(hwnd, m.target_bounds),
@@ -592,16 +633,82 @@ impl GameOverlay {
         if self.hwnd().is_some() {
             return;
         }
-        match (self.create_window)() {
+        match (self.window.create)() {
             Ok(hwnd) => {
                 *self.hwnd.lock() = hwnd;
                 self.machine.lock().has_window = true;
             }
-            Err(err) => self.logger.write(&format!(
-                "error [Overlay] failed to create the {} overlay window: {err}",
-                self.game.id()
-            )),
+            Err(err) => {
+                self.logger.write(&format!(
+                    "error [Overlay] failed to create the {} overlay window: {err}",
+                    self.game.id()
+                ));
+                if !self.told_no_window.swap(true, Ordering::SeqCst) {
+                    let text = no_window_text(native::webview2_version().is_some());
+                    std::thread::spawn(move || native::error_box("Exile Lens", text));
+                }
+            }
         }
+    }
+
+    /// The game window is already there: do what its events would have done.
+    fn replay_attach(&self, throttle: &mut Throttle) {
+        let game = self.game;
+        let (Some(_), Some(bounds)) = (self.tracker.hwnd(game), self.tracker.bounds(game)) else {
+            return;
+        };
+        self.handle_game_event(
+            GameWindowEvent::Attach {
+                game,
+                has_access: None,
+                bounds,
+            },
+            throttle,
+        );
+        if self.tracker.is_focused(game) {
+            self.handle_game_event(GameWindowEvent::Focus { game }, throttle);
+        } else {
+            self.handle_game_event(GameWindowEvent::Blur { game }, throttle);
+        }
+    }
+
+    /// A WebView2 process of the overlay died: without this, hotkeys kept
+    /// working and nothing was ever shown again until a restart of the app.
+    async fn recover(&self, crash: Crash, loop_guard: &mut CrashLoop, throttle: &mut Throttle) {
+        self.logger.write(&format!(
+            "error [Overlay] the {} overlay stopped working ({crash:?})",
+            self.game.id()
+        ));
+        // the player must not be left with an overlay that takes the clicks
+        self.assert_game_active();
+        if !loop_guard.may_restart(Instant::now()) {
+            self.logger
+                .write("error [Overlay] it keeps stopping, not started again");
+            std::thread::spawn(|| native::error_box("Exile Lens", KEEPS_STOPPING_TEXT));
+            return;
+        }
+        match crash {
+            Crash::Page => (self.window.reload)(),
+            Crash::Browser => {
+                {
+                    let mut m = self.machine.lock();
+                    m.has_window = false;
+                    m.visible = false;
+                    *self.hwnd.lock() = 0;
+                    *self.ignore_mouse.lock() = None;
+                }
+                (self.window.destroy)();
+                for _ in 0..60 {
+                    if (self.window.is_gone)() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                // without a game window, the next attach builds it
+                self.replay_attach(throttle);
+            }
+        }
+        self.server.notice(Notice::OverlayRestarted, None);
     }
 
     fn handle_game_event(&self, ev: GameWindowEvent, throttle: &mut Throttle) {
@@ -677,30 +784,15 @@ impl GameOverlay {
         mut server_events: broadcast::Receiver<IpcEvent>,
         mut input: broadcast::Receiver<InputEvent>,
         mut foreground: watch::Receiver<isize>,
+        mut crashes: mpsc::UnboundedReceiver<Crash>,
     ) {
         use broadcast::error::RecvError;
         let mut throttle = Throttle::new(Duration::from_millis(34)); // 30fps
+        let mut loop_guard = CrashLoop::default();
 
         // The tracker starts before this task subscribes: if the game was
         // already attached (e.g. it was in front when the app started), replay it.
-        if let (Some(_), Some(bounds)) =
-            (self.tracker.hwnd(self.game), self.tracker.bounds(self.game))
-        {
-            let game = self.game;
-            self.handle_game_event(
-                GameWindowEvent::Attach {
-                    game,
-                    has_access: None,
-                    bounds,
-                },
-                &mut throttle,
-            );
-            if self.tracker.is_focused(game) {
-                self.handle_game_event(GameWindowEvent::Focus { game }, &mut throttle);
-            } else {
-                self.handle_game_event(GameWindowEvent::Blur { game }, &mut throttle);
-            }
-        }
+        self.replay_attach(&mut throttle);
 
         let mut overlay_focused = false;
         let mut fg_open = true;
@@ -757,6 +849,11 @@ impl GameOverlay {
                         }
                     }
                 },
+                Some(crash) = crashes.recv() => {
+                    self.recover(crash, &mut loop_guard, &mut throttle).await;
+                    // both processes can report the same end
+                    while crashes.try_recv().is_ok() {}
+                },
                 _ = async { tokio::time::sleep_until(deadline.unwrap()).await }, if deadline.is_some() => {
                     throttle.fire(Instant::now());
                     self.with_machine(|_, ops| ops.push(Op::UpdateBounds));
@@ -790,18 +887,73 @@ impl OverlayControl for GameOverlay {
     }
 }
 
+const KEEPS_STOPPING_TEXT: &str = "The overlay keeps stopping, so Exile Lens does not start it again.\n\nQuit Exile Lens with its icon next to the clock and start it again. If that does not help, restart the PC.";
+
+fn no_window_text(has_webview2: bool) -> &'static str {
+    if has_webview2 {
+        "The overlay window could not be created, so price checks will not show.\n\nQuit Exile Lens with its icon next to the clock and start it again."
+    } else {
+        "Exile Lens needs Microsoft Edge WebView2, which is not on this PC.\n\nInstall it from https://developer.microsoft.com/microsoft-edge/webview2 (Evergreen Bootstrapper), then start Exile Lens again."
+    }
+}
+
+/// For the log: the WebView2 version on this PC.
+pub fn webview2_version() -> Option<String> {
+    native::webview2_version()
+}
+
+fn window_actions<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    game: Game,
+    url: String,
+    origin: String,
+    crash_tx: mpsc::UnboundedSender<Crash>,
+) -> WindowActions {
+    use tauri::Manager;
+    let label = format!("overlay-{}", game.id());
+    WindowActions {
+        focus_webview: {
+            let (app, label) = (app.clone(), label.clone());
+            Box::new(move || focus_webview_content(&app, &label))
+        },
+        reload: {
+            let (app, label) = (app.clone(), label.clone());
+            Box::new(move || {
+                if let Some(window) = app.get_webview_window(&label) {
+                    native::reload(&window);
+                }
+            })
+        },
+        destroy: {
+            let (app, label) = (app.clone(), label.clone());
+            Box::new(move || {
+                if let Some(window) = app.get_webview_window(&label) {
+                    let _ = window.destroy();
+                }
+            })
+        },
+        is_gone: {
+            let (app, label) = (app.clone(), label.clone());
+            Box::new(move || app.get_webview_window(&label).is_none())
+        },
+        create: Box::new(move || {
+            create_overlay_window(&app, &label, &url, &origin, crash_tx.clone())
+        }),
+    }
+}
+
 /// Builds the overlay WebView window (hidden) and returns its HWND.
 fn create_overlay_window<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    game: Game,
+    label: &str,
     url: &str,
     origin: &str,
+    crash_tx: mpsc::UnboundedSender<Crash>,
 ) -> anyhow::Result<isize> {
     use tauri::{WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-    let label = format!("overlay-{}", game.id());
     let nav_origin = origin.to_string();
-    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.parse()?))
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.parse()?))
         .title("Exile Lens")
         .inner_size(800.0, 600.0)
         .transparent(true)
@@ -821,6 +973,7 @@ fn create_overlay_window<R: tauri::Runtime>(
     }
     let window = builder.build()?;
     crate::hardening::harden_window(&window, Some(origin.to_string()));
+    native::watch_processes(&window, crash_tx);
 
     // Make sure the UA really contains " ExileLens" (fallback: patch + reload).
     native::ensure_user_agent(&window);
@@ -845,6 +998,7 @@ fn create_overlay_window<R: tauri::Runtime>(
 
 #[cfg(windows)]
 mod native {
+    use super::Crash;
     use crate::types::Rect;
     use windows::core::{Interface, HSTRING, PWSTR};
     use windows::Win32::Foundation::HWND;
@@ -1039,6 +1193,70 @@ mod native {
         (!version.is_empty()).then_some(version)
     }
 
+    pub fn reload<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+        let res = window.with_webview(|pw| {
+            let reloaded = unsafe { pw.controller().CoreWebView2().and_then(|w| w.Reload()) };
+            if let Err(err) = reloaded {
+                log::error!("[overlay] reload failed: {err}");
+            }
+        });
+        if let Err(err) = res {
+            log::error!("[overlay] with_webview failed: {err}");
+        }
+    }
+
+    /// Reports dead WebView2 processes. The handler only sends: windows must
+    /// not be built or destroyed inside a WebView2 event.
+    pub fn watch_processes<R: tauri::Runtime>(
+        window: &tauri::WebviewWindow<R>,
+        crash_tx: tokio::sync::mpsc::UnboundedSender<Crash>,
+    ) {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use webview2_com::ProcessFailedEventHandler;
+        let res = window.with_webview(move |pw| {
+            let added = unsafe {
+                pw.controller().CoreWebView2().and_then(|core| {
+                    let mut token = 0i64;
+                    core.add_ProcessFailed(
+                        &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                            let Some(args) = args else { return Ok(()) };
+                            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                            args.ProcessFailedKind(&mut kind)?;
+                            let mut exit_code = 0;
+                            if let Ok(args) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                                let _ = args.ExitCode(&mut exit_code);
+                            }
+                            log::error!(
+                                "[overlay] WebView2 process failed: kind {}, exit code {exit_code}",
+                                kind.0
+                            );
+                            let crash = match kind {
+                                COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                                    Crash::Browser
+                                }
+                                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => {
+                                    Crash::Page
+                                }
+                                // WebView2 restarts the others itself (GPU, ...);
+                                // a page that only hangs can still answer
+                                _ => return Ok(()),
+                            };
+                            let _ = crash_tx.send(crash);
+                            Ok(())
+                        })),
+                        &mut token,
+                    )
+                })
+            };
+            if let Err(err) = added {
+                log::warn!("[overlay] cannot watch the WebView2 processes: {err}");
+            }
+        });
+        if let Err(err) = res {
+            log::warn!("[overlay] with_webview failed: {err}");
+        }
+    }
+
     pub fn ensure_user_agent<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
         use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings2;
         let res = window.with_webview(|pw| unsafe {
@@ -1096,6 +1314,12 @@ mod native {
     pub fn webview2_version() -> Option<String> {
         None
     }
+    pub fn reload<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>) {}
+    pub fn watch_processes<R: tauri::Runtime>(
+        _: &tauri::WebviewWindow<R>,
+        _: tokio::sync::mpsc::UnboundedSender<super::Crash>,
+    ) {
+    }
     pub fn ensure_user_agent<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>) {}
 }
 
@@ -1142,6 +1366,18 @@ mod tests {
         assert!(!ops.contains(&Op::FocusGame) && !ops.contains(&Op::FocusOverlay));
         // nothing left to do the second time
         assert!(run(&mut m, |m, o| m.on_foreground_elsewhere(o)).is_empty());
+    }
+
+    #[test]
+    fn a_crash_loop_ends() {
+        let mut guard = CrashLoop::default();
+        let start = Instant::now();
+        for s in [0, 10, 20] {
+            assert!(guard.may_restart(start + Duration::from_secs(s)));
+        }
+        assert!(!guard.may_restart(start + Duration::from_secs(30)));
+        // crashes far apart are not a loop
+        assert!(guard.may_restart(start + Duration::from_secs(125)));
     }
 
     #[test]

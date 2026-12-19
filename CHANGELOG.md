@@ -6,6 +6,23 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- Starting Exile Lens a second time says that it is already running
+- A short message over the game says why nothing happened: no item copied, the clipboard in use, a hotkey that another program uses, settings that could not be saved
+
+### Fixed
+- PoE 2: the typical asking price also shows when a few sellers use an uncommon currency
+- PoE 2: prices are no longer shown in the wrong currency when the exchange rate is missing
+- PoE 2: the app starts even when the trade site is down
+- PoE 1: the trade search says what went wrong, and how long to wait when the search limit is reached
+- A damaged settings file is kept as a copy, and Cancel in the settings also undoes the language
+- When a league ends, prices switch to the new league of the same kind (hardcore or softcore) and a message says so
+- Prices load again soon after a failed download, also after a league change
+- Hotkeys, Esc and closing with the mouse work again by themselves when Windows drops the app's keyboard and mouse hooks
+- A price check that you press while the overlay is still loading is shown as soon as it is ready
+- A price check always puts back what you had copied, also pictures and files
+- The overlay comes back by itself after a crash, instead of staying gone until you restart the app
+
 ## 0.15.0 - 2026-12-19
 
 ### Added

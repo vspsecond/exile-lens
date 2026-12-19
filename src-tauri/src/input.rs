@@ -13,6 +13,9 @@
 //!   Hook callbacks must return fast (never block) and always CallNextHookEx;
 //!   the only input held back is a plain Esc while a price check is open
 //!   over the game (`set_escape_grab`), so the game does not also get it.
+//! - Windows removes a low-level hook without a word when the PC was too busy
+//!   to answer in time (or after sleep): a timer notices that Windows sees
+//!   input and the hooks do not, and installs them again (`hooks_are_deaf`).
 //! - `key_toggle` / `key_tap` via SendInput (virtual-key codes from keys.rs).
 //!   Injected events are flagged so our own hook can ignore them if needed.
 //!
@@ -236,10 +239,16 @@ fn wheel_rotation(accum: i16, delta: i16) -> (i32, i16) {
     (i32::from(value), total % 120)
 }
 
+/// The hooks missed the last input that Windows saw (both `GetTickCount`
+/// times, which wrap around): they report it within milliseconds.
+fn hooks_are_deaf(last_input_ms: u32, last_hook_ms: u32) -> bool {
+    last_input_ms.wrapping_sub(last_hook_ms) as i32 > 1000
+}
+
 #[cfg(windows)]
 mod win {
     use super::*;
-    use std::sync::atomic::{AtomicI16, AtomicU8, Ordering};
+    use std::sync::atomic::{AtomicI16, AtomicU32, AtomicU8, Ordering};
     use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::{
@@ -249,15 +258,17 @@ mod win {
         SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-        KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
+        GetAsyncKeyState, GetLastInputInfo, MapVirtualKeyW, SendInput, INPUT, INPUT_0,
+        INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+        LASTINPUTINFO, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, DispatchMessageW, GetMessageW, GetPhysicalCursorPos, SetWindowsHookExW,
-        TranslateMessage, HC_ACTION, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL,
-        WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-        WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
-        WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+        CallNextHookEx, DispatchMessageW, GetMessageW, GetPhysicalCursorPos, SetTimer,
+        SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK,
+        KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
+        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+        WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDOWN,
+        WM_XBUTTONUP,
     };
 
     static MODS: AtomicU8 = AtomicU8::new(0);
@@ -265,7 +276,14 @@ mod win {
     static BUTTONS: AtomicU8 = AtomicU8::new(0);
     static WHEEL_ACCUM: AtomicI16 = AtomicI16::new(0);
     /// `MSLLHOOKSTRUCT.time` of the last emitted mouse move.
-    static LAST_MOVE_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static LAST_MOVE_MS: AtomicU32 = AtomicU32::new(0);
+    /// Time (not what) of the last event that reached a hook.
+    static LAST_HOOK_MS: AtomicU32 = AtomicU32::new(0);
+
+    const WATCHDOG_MS: u32 = 2000;
+    /// Pauses between two reinstalls: while a program with administrator
+    /// rights is in front, Windows shows its input to no hook at all.
+    const REINSTALL_MS: u32 = 10_000;
 
     pub(super) fn spawn_hook_thread() {
         let res = std::thread::Builder::new()
@@ -307,19 +325,65 @@ mod win {
     unsafe fn hook_thread() {
         let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-        init_state();
-        let hmod = GetModuleHandleW(None).ok().map(|m| m.into());
-        if let Err(err) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), hmod, 0) {
-            log::error!("[input] WH_KEYBOARD_LL failed: {err}");
-        }
-        if let Err(err) = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), hmod, 0) {
-            log::error!("[input] WH_MOUSE_LL failed: {err}");
+        let mut hooks = install_hooks();
+        let mut installed_ms = last_input_ms();
+        let mut reinstalls = 0u32;
+        if SetTimer(None, 0, WATCHDOG_MS, None) == 0 {
+            log::warn!("[input] no timer to watch the hooks");
         }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.message == WM_TIMER {
+                let input = last_input_ms();
+                if hooks_are_deaf(input, LAST_HOOK_MS.load(Ordering::Relaxed))
+                    && input.wrapping_sub(installed_ms) >= REINSTALL_MS
+                {
+                    for hook in hooks.drain(..) {
+                        // fails when Windows already removed it
+                        let _ = UnhookWindowsHookEx(hook);
+                    }
+                    hooks = install_hooks();
+                    installed_ms = input;
+                    reinstalls += 1;
+                    if reinstalls.is_power_of_two() {
+                        log::warn!(
+                            "[input] the hooks got no input, installed again ({reinstalls})"
+                        );
+                    }
+                }
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        log::error!("[input] the hook thread ended");
+    }
+
+    /// Both hooks, with the state of the modifiers and buttons as it is now.
+    unsafe fn install_hooks() -> Vec<HHOOK> {
+        init_state();
+        LAST_HOOK_MS.store(last_input_ms(), Ordering::Relaxed);
+        let hmod = GetModuleHandleW(None).ok().map(|m| m.into());
+        let mut hooks = Vec::with_capacity(2);
+        match SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), hmod, 0) {
+            Ok(hook) => hooks.push(hook),
+            Err(err) => log::error!("[input] WH_KEYBOARD_LL failed: {err}"),
+        }
+        match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), hmod, 0) {
+            Ok(hook) => hooks.push(hook),
+            Err(err) => log::error!("[input] WH_MOUSE_LL failed: {err}"),
+        }
+        hooks
+    }
+
+    /// When Windows last saw any input, in `GetTickCount` time.
+    fn last_input_ms() -> u32 {
+        let mut info = LASTINPUTINFO {
+            cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
+        let _ = unsafe { GetLastInputInfo(&mut info) };
+        info.dwTime
     }
 
     /// A swallowed Escape down also swallows its key up.
@@ -349,6 +413,7 @@ mod win {
     unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+            LAST_HOOK_MS.store(kb.time, Ordering::Relaxed);
             if kb.dwExtraInfo != IGNORED_INPUT_MARKER {
                 let msg = wparam.0 as u32;
                 let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
@@ -391,6 +456,7 @@ mod win {
     unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let ms = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+            LAST_HOOK_MS.store(ms.time, Ordering::Relaxed);
             if ms.dwExtraInfo != IGNORED_INPUT_MARKER {
                 let (x, y) = (ms.pt.x, ms.pt.y);
                 let m = mods_from_mask(MODS.load(Ordering::Relaxed));
@@ -511,6 +577,18 @@ mod tests {
                 (VK_CTRL, false)
             ]
         );
+    }
+
+    #[test]
+    fn notices_deaf_hooks() {
+        assert!(!hooks_are_deaf(5000, 5000));
+        assert!(!hooks_are_deaf(5900, 5000));
+        assert!(hooks_are_deaf(7000, 5000));
+        // the hook can be a little ahead of Windows
+        assert!(!hooks_are_deaf(5000, 5016));
+        // GetTickCount starts again at 0 after 49.7 days
+        assert!(!hooks_are_deaf(100, u32::MAX - 100));
+        assert!(hooks_are_deaf(2000, u32::MAX - 100));
     }
 
     #[test]

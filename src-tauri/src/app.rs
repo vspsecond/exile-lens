@@ -16,6 +16,7 @@ use crate::updater::Updater;
 use crate::{hardening, input, visibility};
 use parking_lot::Mutex;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -24,15 +25,55 @@ use tauri::{AppHandle, Manager, RunEvent};
 const PRODUCT: &str = "Exile Lens";
 
 /// `log` macros go to `%APPDATA%\com.vspsecond.exile-lens\exile-lens.log`
-/// (recreated on each start, capped at 1 MB) and to stderr in debug builds.
+/// (`exile-lens.old.log` = before the last start or the last full megabyte)
+/// and to stderr in debug builds.
 /// Only app events are logged: never clipboard or item text.
 struct AppLog {
-    file: Mutex<Option<std::fs::File>>,
-    written: std::sync::atomic::AtomicUsize,
+    file: Mutex<Option<LogFile>>,
     start: std::time::Instant,
 }
 
 const LOG_LIMIT: usize = 1024 * 1024;
+const LOG_FILE: &str = "exile-lens.log";
+const OLD_LOG_FILE: &str = "exile-lens.old.log";
+
+struct LogFile {
+    dir: PathBuf,
+    file: std::fs::File,
+    written: usize,
+}
+
+impl LogFile {
+    /// Keeps the last log and starts a new one. `None` while another copy of
+    /// the app has the log open: it must not lose it to a second launch.
+    fn start(dir: PathBuf) -> Option<Self> {
+        let log = dir.join(LOG_FILE);
+        let moved = std::fs::rename(&log, dir.join(OLD_LOG_FILE));
+        if moved.is_err_and(|err| err.kind() != std::io::ErrorKind::NotFound) {
+            return None;
+        }
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // others may only read it
+            options.share_mode(windows::Win32::Storage::FileSystem::FILE_SHARE_READ.0);
+        }
+        let file = options.open(log).ok()?;
+        Some(Self {
+            dir,
+            file,
+            written: 0,
+        })
+    }
+
+    fn write(&mut self, line: &str) {
+        use std::io::Write;
+        let _ = self.file.write_all(line.as_bytes());
+        self.written += line.len();
+    }
+}
 
 impl log::Log for AppLog {
     fn enabled(&self, m: &log::Metadata) -> bool {
@@ -52,41 +93,91 @@ impl log::Log for AppLog {
         if cfg!(debug_assertions) {
             eprint!("{line}");
         }
-        use std::sync::atomic::Ordering;
-        if self.written.fetch_add(line.len(), Ordering::Relaxed) < LOG_LIMIT {
-            if let Some(file) = self.file.lock().as_mut() {
-                use std::io::Write;
-                let _ = file.write_all(line.as_bytes());
-            }
+        let mut file = self.file.lock();
+        if let Some(full) = file.take_if(|f| f.written + line.len() > LOG_LIMIT) {
+            // closed before it is renamed
+            let dir = full.dir.clone();
+            drop(full);
+            *file = LogFile::start(dir);
+        }
+        if let Some(file) = file.as_mut() {
+            file.write(&line);
         }
     }
     fn flush(&self) {}
 }
 
 fn init_log() {
-    // The UI dev mode must not truncate the log of a normal running copy.
+    // The UI dev mode must not replace the log of a normal running copy.
     let file = std::env::var_os("APPDATA")
         .filter(|_| !servers_only())
         .and_then(|appdata| {
             let dir = PathBuf::from(appdata).join("com.vspsecond.exile-lens");
             std::fs::create_dir_all(&dir).ok()?;
-            std::fs::File::create(dir.join("exile-lens.log")).ok()
+            LogFile::start(dir)
         });
     let logger = Box::leak(Box::new(AppLog {
         file: Mutex::new(file),
-        written: std::sync::atomic::AtomicUsize::new(0),
         start: std::time::Instant::now(),
     }));
     let _ = log::set_logger(logger).map(|()| log::set_max_level(log::LevelFilter::Info));
+    log_panics();
+}
+
+/// A crash ends the app (`panic = "abort"`): note where. Not the message: it
+/// can quote the text that was being read.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(at) = info.location() {
+            log::error!("crashed at {}:{}", at.file(), at.line());
+        }
+        default(info);
+    }));
+}
+
+/// The versions and the time, for bug reports.
+fn log_start() {
+    log::info!(
+        "{PRODUCT} v{} starting, {}",
+        env!("CARGO_PKG_VERSION"),
+        local_time()
+    );
+    #[cfg(windows)]
+    log::info!(
+        "Windows {}, WebView2 {}",
+        windows_version::OsVersion::current().build,
+        crate::overlay::webview2_version()
+            .as_deref()
+            .unwrap_or("missing")
+    );
+}
+
+fn local_time() -> String {
+    #[cfg(windows)]
+    {
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        String::new()
+    }
 }
 
 pub fn run() {
     ignore_webview_env();
     init_log();
-    log::info!("{PRODUCT} v{} starting", env!("CARGO_PKG_VERSION"));
+    log_start();
     let mut builder = tauri::Builder::default();
     if !servers_only() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            log::info!("started a second time");
+            already_running(app);
+        }));
     }
     builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -110,6 +201,28 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// The app was started while it runs: say where it is instead of nothing.
+fn already_running(app: &AppHandle) {
+    static SHOWN: AtomicBool = AtomicBool::new(false);
+    if SHOWN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let key = app
+        .try_state::<Arc<TrayState>>()
+        .map(|state| state.overlay_key.lock().clone())
+        .unwrap_or_default();
+    std::thread::spawn(move || {
+        message_box(
+            PRODUCT,
+            &format!(
+                "{PRODUCT} is already running: see its icon next to the clock.\n\n\
+                 Open Path of Exile (1 or 2) and press \"{key}\" to show the overlay."
+            ),
+        );
+        SHOWN.store(false, Ordering::SeqCst);
+    });
 }
 
 /// WebView2 reads `WEBVIEW2_*` environment variables in every app that uses
@@ -183,6 +296,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
     let tray_state = Arc::new(TrayState {
         overlay_key: Mutex::new("Shift + Space".into()),
     });
+    app.manage(tray_state.clone());
     let updater = build_tray(app, tray_state.clone())?;
     updater.start();
 
@@ -194,6 +308,9 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         tauri::async_runtime::spawn(async move {
             if let Err(err) = start_game(app, game, tracker, input_tx, tray_state).await {
                 log::error!("[{}] failed to start: {err:#}", game.id());
+                let name = game.default_window_title();
+                let text = format!("{PRODUCT} could not start for {name}.\n\n{err}");
+                std::thread::spawn(move || message_box(PRODUCT, &text));
             }
         });
     }

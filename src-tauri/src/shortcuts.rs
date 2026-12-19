@@ -24,12 +24,13 @@
 //! The app must install `tauri_plugin_global_shortcut::Builder::new().build()`.
 
 use crate::area_tracker::AreaTracker;
-use crate::clipboard::HostClipboard;
+use crate::clipboard::{CopyError, HostClipboard};
 use crate::control::OverlayControl;
 use crate::game_window::GameTracker;
 use crate::input::{self, InputEvent};
 use crate::keys::{self, is_mod_key, Vk};
 use crate::logger::Logger;
+use crate::notice::Notice;
 use crate::screen_text;
 use crate::server::ServerHandle;
 use crate::types::{Action, Game, IpcEvent, Rect, ShortcutAction, Target};
@@ -74,6 +75,7 @@ impl Shortcuts {
             want_active: AtomicBool::new(false),
             dirty: AtomicBool::new(false),
             registered: Mutex::new(None),
+            reported: Mutex::new(HashSet::new()),
         });
         spawn_input_listener(Arc::downgrade(&inner), deps.input);
         Arc::new(Self { clipboard, inner })
@@ -91,6 +93,17 @@ impl Shortcuts {
         let filtered = filter_actions(actions);
         for line in &filtered.log {
             inner.logger.write(line);
+        }
+        // forget the hotkeys that are no longer set, tell about new problems
+        inner.reported.lock().retain(|(notice, hotkey)| {
+            filtered
+                .issues
+                .iter()
+                .any(|issue| issue == &(*notice, hotkey.clone()))
+                || filtered.actions.iter().any(|a| &a.shortcut == hotkey)
+        });
+        for (notice, hotkey) in &filtered.issues {
+            inner.report_hotkey(*notice, hotkey);
         }
         {
             let mut settings = inner.settings.lock();
@@ -200,6 +213,9 @@ struct Inner {
     dirty: AtomicBool,
     /// `Some(list)` while this game's shortcuts are registered.
     registered: Mutex<Option<Vec<Shortcut>>>,
+    /// Hotkey problems the player was told about: once, not on every switch
+    /// to the game (which registers the hotkeys again).
+    reported: Mutex<HashSet<(Notice, String)>>,
 }
 
 impl Inner {
@@ -223,6 +239,12 @@ impl Inner {
         }
     }
 
+    fn report_hotkey(&self, notice: Notice, hotkey: &str) {
+        if self.reported.lock().insert((notice, hotkey.to_string())) {
+            self.server.notice(notice, Some(hotkey));
+        }
+    }
+
     fn register_locked(self: &Arc<Self>, owners: &mut Vec<(u32, Game)>) -> Vec<Shortcut> {
         let actions = self.settings.lock().actions.clone();
         let mut mine: Vec<Shortcut> = Vec::new();
@@ -234,6 +256,7 @@ impl Inner {
                     "error [Shortcuts] Failed to register a shortcut \"{}\". It is not a valid shortcut.",
                     entry.shortcut
                 ));
+                self.report_hotkey(Notice::HotkeyInvalid, &entry.shortcut);
                 continue;
             };
             let id = shortcut.id();
@@ -244,6 +267,7 @@ impl Inner {
             if mine.iter().any(|s| s.id() == id) {
                 // same accelerator twice in this game (e.g. kept toggle-overlay duplicates)
                 self.logger.write(&failed);
+                self.report_hotkey(Notice::HotkeyDuplicate, &entry.shortcut);
                 continue;
             }
             // Owned by the other (now inactive) game: take it over.
@@ -253,6 +277,7 @@ impl Inner {
             }
 
             let is_test_only = matches!(entry.action, Action::TestOnly);
+            let hotkey = entry.shortcut.clone();
             let handler = make_handler(Arc::downgrade(self), entry);
             match self.registrar.register(shortcut, handler) {
                 Ok(()) if is_test_only => self.registrar.unregister(shortcut),
@@ -260,7 +285,12 @@ impl Inner {
                     mine.push(shortcut);
                     owners.push((id, self.game));
                 }
-                Err(_) => self.logger.write(&failed),
+                Err(_) => {
+                    self.logger.write(&failed);
+                    if !is_test_only {
+                        self.report_hotkey(Notice::HotkeyTaken, &hotkey);
+                    }
+                }
             }
         }
         mine
@@ -409,6 +439,7 @@ impl Inner {
                 self.logger.write(
                     "warn [Shortcuts] Stash search skipped: the game window did not get focus.",
                 );
+                self.server.notice(Notice::StashSearchSkipped, None);
                 return;
             }
             tokio::time::sleep(FOCUS_POLL).await;
@@ -465,8 +496,16 @@ impl Inner {
             .clipboard
             .read_item_text(move || press_copy_keys(copy_keys))
             .await;
-        let Ok(clipboard) = result else {
-            return;
+        let clipboard = match result {
+            Ok(clipboard) => clipboard,
+            Err(CopyError::Busy) => {
+                self.server.notice(Notice::ClipboardBusy, None);
+                return;
+            }
+            Err(CopyError::NoItem | CopyError::Cancelled) => {
+                self.server.notice(Notice::NoItemText, None);
+                return;
+            }
         };
 
         self.area_tracker.remove_listeners();
@@ -623,6 +662,8 @@ pub struct FilteredActions {
     pub actions: Vec<ShortcutAction>,
     /// Log lines, in order.
     pub log: Vec<String>,
+    /// The same for the player: what is wrong with which hotkey.
+    pub issues: Vec<(Notice, String)>,
 }
 
 pub fn action_type(action: &Action) -> &'static str {
@@ -641,6 +682,7 @@ pub fn action_type(action: &Action) -> &'static str {
 /// items with plain `Ctrl + C` (PoE 1 3.29, PoE 2 1.0), which is reserved.
 pub fn filter_actions(mut actions: Vec<ShortcutAction>) -> FilteredActions {
     let mut log = Vec::new();
+    let mut issues = Vec::new();
     let mut all: HashSet<String> = RESERVED_SHORTCUTS.iter().map(|s| s.to_string()).collect();
 
     for action in &actions {
@@ -649,6 +691,7 @@ pub fn filter_actions(mut actions: Vec<ShortcutAction>) -> FilteredActions {
                 "error [Shortcuts] Hotkey \"{}\" reserved by the game will not be registered.",
                 action.shortcut
             ));
+            issues.push((Notice::HotkeyReserved, action.shortcut.clone()));
         }
     }
     actions.retain(|a| !all.contains(&a.shortcut));
@@ -660,7 +703,9 @@ pub fn filter_actions(mut actions: Vec<ShortcutAction>) -> FilteredActions {
                 "error [Shortcuts] It is not possible to use the same hotkey \"{}\" for multiple actions.",
                 action.shortcut
             ));
-            duplicates.insert(action.shortcut.clone());
+            if duplicates.insert(action.shortcut.clone()) {
+                issues.push((Notice::HotkeyDuplicate, action.shortcut.clone()));
+            }
         } else {
             all.insert(action.shortcut.clone());
         }
@@ -668,7 +713,11 @@ pub fn filter_actions(mut actions: Vec<ShortcutAction>) -> FilteredActions {
     actions
         .retain(|a| !duplicates.contains(&a.shortcut) || matches!(a.action, Action::ToggleOverlay));
 
-    FilteredActions { actions, log }
+    FilteredActions {
+        actions,
+        log,
+        issues,
+    }
 }
 
 /// Keys released when a shortcut fires: with `keepModKeys` only the first
@@ -916,6 +965,15 @@ mod tests {
                 "error [Shortcuts] It is not possible to use the same hotkey \"F5\" for multiple actions.",
                 "error [Shortcuts] It is not possible to use the same hotkey \"Alt + W\" for multiple actions.",
                 "error [Shortcuts] It is not possible to use the same hotkey \"Alt + W\" for multiple actions.",
+            ]
+        );
+        assert_eq!(
+            f.issues,
+            vec![
+                (Notice::HotkeyReserved, "Ctrl + C".into()),
+                (Notice::HotkeyReserved, "Enter".into()),
+                (Notice::HotkeyDuplicate, "F5".into()),
+                (Notice::HotkeyDuplicate, "Alt + W".into()),
             ]
         );
         assert_eq!(

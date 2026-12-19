@@ -2,12 +2,16 @@
 //! `initial_delay` before the first poll).
 //!
 //! Order matters (fixed in the Electron 45 port):
-//!   read_item_text: save current text; if it is a PoE item, clear it; ONLY THEN
-//!   call `press_copy_keys`; poll every 48 ms up to 500 ms for an item text;
-//!   restore the saved text if `restore_clipboard`.
-//!   restore_shortly: save text, run the closure (which writes text then
-//!   presses paste keys), restore after 120 ms; throttled like the TS code.
+//!   read_item_text: save the clipboard; if it is a PoE item, clear it; ONLY
+//!   THEN call `press_copy_keys`; poll every 48 ms up to 500 ms for an item
+//!   text; put the saved content back (always: the game has finished with the
+//!   clipboard, so nothing can go wrong; upstream only does it as an option).
+//!   restore_shortly: save the clipboard, run the closure (which writes text
+//!   then presses paste keys), restore after 120 ms only if `restore_clipboard`
+//!   (off by default: a game that lags could paste the restored content into
+//!   the chat); throttled like the TS code.
 //!
+//! Text, pictures and copied files are kept; a text loses its formatting.
 //! Clipboard contents are never logged.
 
 use crate::logger::Logger;
@@ -25,19 +29,55 @@ const POLL_LIMIT: u64 = 500;
 // (= restored clipboard, potentially containing a password).
 const RESTORE_AFTER: u64 = 120;
 
-/// Raw clipboard access (text only). The system implementation retries while
-/// another process holds the clipboard open.
+/// What was on the clipboard before we used it.
+#[derive(Clone)]
+pub(crate) enum Saved {
+    Nothing,
+    Text(String),
+    /// A picture or copied files: Win32 format + its bytes.
+    Data(Vec<(u32, Vec<u8>)>),
+}
+
+/// Raw clipboard access. The system implementation retries while another
+/// process holds the clipboard open.
 pub(crate) trait ClipboardBackend: Send + Sync {
     /// Current text; `""` when the clipboard holds no text (like Electron).
     fn read(&self) -> anyhow::Result<String>;
     fn write(&self, text: &str) -> anyhow::Result<()>;
+    fn save(&self) -> anyhow::Result<Saved>;
+    fn restore(&self, saved: &Saved) -> anyhow::Result<()>;
+    /// Changes whenever the content does.
+    fn sequence(&self) -> u32;
 }
+
+/// Why no item text was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyError {
+    /// Another program holds the clipboard open.
+    Busy,
+    /// The game copied nothing within the time limit.
+    NoItem,
+    Cancelled,
+}
+
+impl std::fmt::Display for CopyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            CopyError::Busy => "Clipboard is in use by another program",
+            CopyError::NoItem => "Reading clipboard timed out",
+            CopyError::Cancelled => "Clipboard poll was cancelled",
+        })
+    }
+}
+
+impl std::error::Error for CopyError {}
 
 struct SystemClipboard;
 
 #[cfg(windows)]
 mod sys {
-    use clipboard_win::{formats, raw, Clipboard};
+    use super::Saved;
+    use clipboard_win::{formats, options::NoClear, raw, Clipboard};
 
     /// OpenClipboard fails while another process has it open (e.g. the game
     /// writing the item text). clipboard-win sleeps 5 ms between attempts.
@@ -81,6 +121,81 @@ mod sys {
             raw::set_string(text)
         })
     }
+
+    /// Larger pictures are not kept (an 8K screenshot is about 130 MB).
+    const MAX_SAVED: usize = 256 * 1024 * 1024;
+
+    /// Text, else copied files, else a picture. Only formats that are plain
+    /// memory; the text of a program that has it in several forms is enough
+    /// (asking Word or Excel for all of them can take seconds).
+    pub fn save() -> anyhow::Result<Saved> {
+        retry(|| {
+            let _clip = Clipboard::new_attempts(OPEN_ATTEMPTS)?;
+            if raw::is_format_avail(formats::CF_UNICODETEXT) {
+                let mut out = Vec::new();
+                raw::get_string(&mut out)?;
+                return Ok(Saved::Text(String::from_utf8_lossy(&out).into_owned()));
+            }
+            let mut data = Vec::new();
+            let mut keep = |format: u32| {
+                let mut bytes = Vec::new();
+                let fits = raw::size(format).is_some_and(|n| n.get() <= MAX_SAVED);
+                if fits && raw::get_vec(format, &mut bytes).is_ok() {
+                    data.push((format, bytes));
+                    true
+                } else {
+                    false
+                }
+            };
+            if raw::is_format_avail(formats::CF_HDROP) {
+                keep(formats::CF_HDROP);
+                // copied or cut
+                if let Some(effect) = raw::register_format("Preferred DropEffect") {
+                    keep(effect.get());
+                }
+            } else {
+                if let Some(png) = raw::register_format("PNG") {
+                    keep(png.get());
+                }
+                if !keep(formats::CF_DIBV5) {
+                    keep(formats::CF_DIB);
+                }
+            }
+            Ok(if data.is_empty() {
+                Saved::Nothing
+            } else {
+                Saved::Data(data)
+            })
+        })
+    }
+
+    pub fn restore(saved: &Saved) -> anyhow::Result<()> {
+        retry(|| {
+            let _clip = Clipboard::new_attempts(OPEN_ATTEMPTS)?;
+            raw::empty()?;
+            match saved {
+                Saved::Nothing => return Ok(()),
+                Saved::Text(text) => raw::set_string_with(text, NoClear)?,
+                Saved::Data(data) => {
+                    for (format, bytes) in data {
+                        raw::set_without_clear(*format, bytes)?;
+                    }
+                }
+            }
+            // Not a new copy: keeps it out of the clipboard history (Win+V)
+            // and its cloud sync, where a password manager's text must not go.
+            if let Some(format) =
+                raw::register_format("ExcludeClipboardContentFromMonitorProcessing")
+            {
+                let _ = raw::set_without_clear(format.get(), &[0; 4]);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn sequence() -> u32 {
+        raw::seq_num().map_or(0, |n| n.get())
+    }
 }
 
 #[cfg(not(windows))]
@@ -91,6 +206,15 @@ mod sys {
     pub fn write(_text: &str) -> anyhow::Result<()> {
         anyhow::bail!("clipboard is only supported on Windows")
     }
+    pub fn save() -> anyhow::Result<super::Saved> {
+        anyhow::bail!("clipboard is only supported on Windows")
+    }
+    pub fn restore(_saved: &super::Saved) -> anyhow::Result<()> {
+        anyhow::bail!("clipboard is only supported on Windows")
+    }
+    pub fn sequence() -> u32 {
+        0
+    }
 }
 
 impl ClipboardBackend for SystemClipboard {
@@ -100,15 +224,25 @@ impl ClipboardBackend for SystemClipboard {
     fn write(&self, text: &str) -> anyhow::Result<()> {
         sys::write(text)
     }
+    fn save(&self) -> anyhow::Result<Saved> {
+        sys::save()
+    }
+    fn restore(&self, saved: &Saved) -> anyhow::Result<()> {
+        sys::restore(saved)
+    }
+    fn sequence(&self) -> u32 {
+        sys::sequence()
+    }
 }
 
-type PollResult = Option<Result<String, String>>;
+type PollResult = Option<Result<String, CopyError>>;
 
 struct Inner {
     backend: Box<dyn ClipboardBackend>,
     logger: Arc<Logger>,
     /// `None` = accept item texts of both games.
     game: Option<Game>,
+    /// Also restore after a chat command or a stash search.
     should_restore: AtomicBool,
     initial_delay: AtomicU64,
     elapsed: AtomicU64,
@@ -185,7 +319,7 @@ impl HostClipboard {
     pub async fn read_item_text<F: FnOnce() + Send>(
         &self,
         press_copy_keys: F,
-    ) -> anyhow::Result<String> {
+    ) -> Result<String, CopyError> {
         let inner = &self.inner;
         inner.elapsed.store(0, Ordering::SeqCst);
 
@@ -209,21 +343,21 @@ impl HostClipboard {
             }
         };
 
-        let prepared = (|| -> anyhow::Result<String> {
-            let text_before = inner.backend.read()?;
-            if inner.is_item(&text_before) {
+        let prepared = (|| -> anyhow::Result<(Saved, Option<u32>)> {
+            let saved = inner.backend.save()?;
+            if matches!(&saved, Saved::Text(text) if inner.is_item(text)) {
                 inner.backend.write("")?;
-                Ok(String::new())
-            } else {
-                Ok(text_before)
+                return Ok((saved, None));
             }
+            Ok((saved, Some(inner.backend.sequence())))
         })();
-        let text_before = match prepared {
-            Ok(text) => text,
+        let (saved, untouched) = match prepared {
+            Ok(prepared) => prepared,
             Err(err) => {
                 *inner.poll.lock() = None;
-                let _ = tx.send(Some(Err(err.to_string())));
-                return Err(err);
+                inner.logger.write(&format!("warn [ClipboardPoller] {err}"));
+                let _ = tx.send(Some(Err(CopyError::Busy)));
+                return Err(CopyError::Busy);
             }
         };
 
@@ -238,9 +372,7 @@ impl HostClipboard {
                 // a busy clipboard counts as "no item yet"
                 let text_after = inner.backend.read().unwrap_or_default();
                 if inner.is_item(&text_after) {
-                    if inner.should_restore.load(Ordering::SeqCst) {
-                        let _ = inner.backend.write(&text_before);
-                    }
+                    let _ = inner.backend.restore(&saved);
                     *inner.poll.lock() = None;
                     let _ = tx.send(Some(Ok(text_after)));
                     return;
@@ -249,14 +381,16 @@ impl HostClipboard {
                 if elapsed < POLL_LIMIT {
                     tokio::time::sleep(Duration::from_millis(POLL_DELAY)).await;
                 } else {
-                    if inner.should_restore.load(Ordering::SeqCst) {
-                        let _ = inner.backend.write(&text_before);
+                    // nothing was copied: leave the clipboard as it is, with
+                    // every format of its content
+                    if untouched != Some(inner.backend.sequence()) {
+                        let _ = inner.backend.restore(&saved);
                     }
                     *inner.poll.lock() = None;
                     inner
                         .logger
                         .write("warn [ClipboardPoller] No item text found.");
-                    let _ = tx.send(Some(Err("Reading clipboard timed out".into())));
+                    let _ = tx.send(Some(Err(CopyError::NoItem)));
                     return;
                 }
             }
@@ -265,9 +399,9 @@ impl HostClipboard {
         wait_poll(rx).await
     }
 
-    /// Port of `restoreShortly`: save the clipboard text, run `cb` (which
-    /// writes the text and presses the paste keys), then restore the saved
-    /// text after 120 ms if `restore_clipboard`. While a restore is pending,
+    /// Port of `restoreShortly`: save the clipboard, run `cb` (which writes
+    /// the text and presses the paste keys), then restore the saved content
+    /// after 120 ms if `restore_clipboard`. While a restore is pending,
     /// further calls are dropped without running `cb` (throttle against
     /// "Too many actions" disconnects). Must be called within a tokio runtime.
     pub async fn restore_shortly<F>(&self, cb: F)
@@ -283,12 +417,16 @@ impl HostClipboard {
             return;
         }
 
-        let saved = match inner.backend.read() {
-            Ok(text) => text,
-            Err(_) => {
-                inner.is_restored.store(true, Ordering::SeqCst);
-                return;
+        let saved = if inner.should_restore.load(Ordering::SeqCst) {
+            match inner.backend.save() {
+                Ok(saved) => Some(saved),
+                Err(_) => {
+                    inner.is_restored.store(true, Ordering::SeqCst);
+                    return;
+                }
             }
+        } else {
+            None
         };
         if cb(self).is_err() {
             inner.is_restored.store(true, Ordering::SeqCst);
@@ -297,8 +435,8 @@ impl HostClipboard {
         let inner = inner.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(RESTORE_AFTER)).await;
-            if inner.should_restore.load(Ordering::SeqCst) {
-                let _ = inner.backend.write(&saved);
+            if let Some(saved) = saved {
+                let _ = inner.backend.restore(&saved);
             }
             inner.is_restored.store(true, Ordering::SeqCst);
         });
@@ -314,15 +452,10 @@ impl HostClipboard {
     }
 }
 
-async fn wait_poll(mut rx: watch::Receiver<PollResult>) -> anyhow::Result<String> {
-    let result = match rx.wait_for(Option::is_some).await {
-        Ok(v) => v.clone(),
-        Err(_) => Some(Err("Clipboard poll was cancelled".into())),
-    };
-    match result {
-        Some(Ok(text)) => Ok(text),
-        Some(Err(msg)) => Err(anyhow::anyhow!(msg)),
-        None => Err(anyhow::anyhow!("Clipboard poll was cancelled")),
+async fn wait_poll(mut rx: watch::Receiver<PollResult>) -> Result<String, CopyError> {
+    match rx.wait_for(Option::is_some).await {
+        Ok(v) => v.clone().unwrap_or(Err(CopyError::Cancelled)),
+        Err(_) => Err(CopyError::Cancelled),
     }
 }
 
@@ -396,111 +529,170 @@ mod tests {
         }
     }
 
-    /// In-memory clipboard. `on_read` hooks let a test simulate the game
-    /// writing the item text.
+    /// In-memory clipboard; a test plays the game by calling `copy`.
     #[derive(Default)]
     struct Mock {
-        text: Mutex<String>,
+        content: Mutex<Option<Saved>>,
         log: Mutex<Vec<String>>,
-        fail_read: AtomicBool,
+        sequence: std::sync::atomic::AtomicU32,
+        busy: AtomicBool,
+    }
+
+    impl Mock {
+        fn set(&self, content: Saved) {
+            *self.content.lock() = Some(content);
+            self.sequence.fetch_add(1, Ordering::SeqCst);
+        }
+        fn copy(&self, text: &str) {
+            self.set(Saved::Text(text.into()));
+        }
+        fn text(&self) -> Option<String> {
+            match &*self.content.lock() {
+                Some(Saved::Text(text)) => Some(text.clone()),
+                _ => None,
+            }
+        }
     }
 
     struct MockBackend(Arc<Mock>);
 
     impl ClipboardBackend for MockBackend {
         fn read(&self) -> anyhow::Result<String> {
-            if self.0.fail_read.load(Ordering::SeqCst) {
-                anyhow::bail!("busy");
-            }
-            self.0.log.lock().push("read".into());
-            Ok(self.0.text.lock().clone())
+            Ok(self.0.text().unwrap_or_default())
         }
         fn write(&self, text: &str) -> anyhow::Result<()> {
             self.0.log.lock().push(format!("write:{text}"));
-            *self.0.text.lock() = text.to_string();
+            self.0.copy(text);
             Ok(())
+        }
+        fn save(&self) -> anyhow::Result<Saved> {
+            if self.0.busy.load(Ordering::SeqCst) {
+                anyhow::bail!("busy");
+            }
+            self.0.log.lock().push("save".into());
+            Ok(self.0.content.lock().clone().unwrap_or(Saved::Nothing))
+        }
+        fn restore(&self, saved: &Saved) -> anyhow::Result<()> {
+            self.0.log.lock().push("restore".into());
+            self.0.set(saved.clone());
+            Ok(())
+        }
+        fn sequence(&self) -> u32 {
+            self.0.sequence.load(Ordering::SeqCst)
         }
     }
 
-    fn make(game: Option<Game>, initial: &str) -> (Arc<HostClipboard>, Arc<Mock>, Arc<Logger>) {
+    fn make(game: Game, initial: Saved) -> (Arc<HostClipboard>, Arc<Mock>, Arc<Logger>) {
         let mock = Arc::new(Mock::default());
-        *mock.text.lock() = initial.to_string();
+        mock.set(initial);
         let logger = Logger::new();
-        let clip =
-            HostClipboard::with_backend(game, logger.clone(), Box::new(MockBackend(mock.clone())));
+        let clip = HostClipboard::with_backend(
+            Some(game),
+            logger.clone(),
+            Box::new(MockBackend(mock.clone())),
+        );
         (Arc::new(clip), mock, logger)
     }
 
     #[tokio::test(start_paused = true)]
     async fn read_item_clears_old_item_before_pressing_and_restores() {
-        let (clip, mock, _) = make(Some(Game::Poe1), POE1_RU);
-        clip.update_options(true);
+        let (clip, mock, _) = make(Game::Poe1, Saved::Text(POE1_RU.into()));
         let m = mock.clone();
         let text = clip
             .read_item_text(move || {
                 // the old item text must already be gone
-                assert_eq!(*m.text.lock(), "");
+                assert_eq!(m.text().as_deref(), Some(""));
                 m.log.lock().push("press".into());
-                *m.text.lock() = POE1_ITEM.to_string();
+                m.copy(POE1_ITEM);
             })
             .await
             .unwrap();
         assert_eq!(text, POE1_ITEM);
-        let log = mock.log.lock().clone();
-        assert_eq!(&log[..3], &["read", "write:", "press"]);
-        // restored to "" (the saved text was an item, so it was dropped)
-        assert_eq!(log.last().unwrap(), "write:");
+        assert_eq!(
+            *mock.log.lock(),
+            ["save", "write:", "press", "restore"].map(String::from)
+        );
+        // the player had copied that item in the game
+        assert_eq!(mock.text().as_deref(), Some(POE1_RU));
         assert!(!clip.is_polling());
     }
 
     #[tokio::test(start_paused = true)]
-    async fn read_item_restores_user_text() {
-        let (clip, mock, _) = make(Some(Game::Poe2), "secret");
-        clip.update_options(true);
-        let m = mock.clone();
-        let text = clip
-            .read_item_text(move || *m.text.lock() = POE2_UNCUT_GEM.to_string())
-            .await
-            .unwrap();
-        assert_eq!(text, POE2_UNCUT_GEM);
-        assert_eq!(*mock.text.lock(), "secret");
-        // non-item text is not cleared before pressing
-        assert_eq!(mock.log.lock()[1], "read");
+    async fn read_item_puts_back_text_and_pictures() {
+        for before in [
+            Saved::Text("secret".into()),
+            Saved::Data(vec![(8, vec![1, 2, 3])]),
+            Saved::Nothing,
+        ] {
+            let (clip, mock, _) = make(Game::Poe2, before.clone());
+            let m = mock.clone();
+            let text = clip
+                .read_item_text(move || m.copy(POE2_UNCUT_GEM))
+                .await
+                .unwrap();
+            assert_eq!(text, POE2_UNCUT_GEM);
+            let after = mock.content.lock().clone().unwrap();
+            match (before, after) {
+                (Saved::Text(a), Saved::Text(b)) => assert_eq!(a, b),
+                (Saved::Data(a), Saved::Data(b)) => assert_eq!(a, b),
+                (Saved::Nothing, Saved::Nothing) => {}
+                _ => panic!("another kind of content was put back"),
+            }
+        }
     }
 
     #[tokio::test(start_paused = true)]
     async fn read_item_times_out() {
-        let (clip, mock, logger) = make(Some(Game::Poe1), "secret");
-        clip.update_options(true);
+        let (clip, mock, logger) = make(Game::Poe1, Saved::Text("secret".into()));
         let start = tokio::time::Instant::now();
         let m = mock.clone();
         let err = clip
-            .read_item_text(move || *m.text.lock() = "not an item".into())
+            .read_item_text(move || m.copy("not an item"))
             .await
             .unwrap_err();
-        assert_eq!(err.to_string(), "Reading clipboard timed out");
+        assert_eq!(err, CopyError::NoItem);
         // first poll at 48 ms, then 48 ms apart until elapsed reaches 500
         let ms = start.elapsed().as_millis();
         assert!((528..=560).contains(&ms), "{ms}");
-        assert_eq!(*mock.text.lock(), "secret");
+        assert_eq!(mock.text().as_deref(), Some("secret"));
         assert_eq!(
             logger.history(),
             "warn [ClipboardPoller] No item text found.\n"
         );
         assert!(!clip.is_polling());
+
+        // nothing copied: the clipboard is not even written again
+        mock.log.lock().clear();
+        assert!(clip.read_item_text(|| {}).await.is_err());
+        assert_eq!(*mock.log.lock(), ["save"].map(String::from));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn read_failure_does_not_press() {
-        let (clip, mock, _) = make(Some(Game::Poe1), "");
-        mock.fail_read.store(true, Ordering::SeqCst);
+    async fn busy_clipboard_does_not_press() {
+        let (clip, mock, _) = make(Game::Poe1, Saved::Nothing);
+        mock.busy.store(true, Ordering::SeqCst);
         let pressed = Arc::new(AtomicBool::new(false));
         let p = pressed.clone();
-        assert!(clip
-            .read_item_text(move || p.store(true, Ordering::SeqCst))
-            .await
-            .is_err());
+        assert_eq!(
+            clip.read_item_text(move || p.store(true, Ordering::SeqCst))
+                .await,
+            Err(CopyError::Busy)
+        );
         assert!(!pressed.load(Ordering::SeqCst));
         assert!(!clip.is_polling());
+    }
+
+    /// Chat commands only put the clipboard back when asked to: a game that
+    /// lags would paste the restored content into the chat.
+    #[tokio::test(start_paused = true)]
+    async fn chat_commands_restore_only_as_an_option() {
+        for (restore, after) in [(false, "/hideout"), (true, "secret")] {
+            let (clip, mock, _) = make(Game::Poe1, Saved::Text("secret".into()));
+            clip.update_options(restore);
+            clip.restore_shortly(|clip| clip.write_text("/hideout"))
+                .await;
+            tokio::time::sleep(Duration::from_millis(RESTORE_AFTER + 1)).await;
+            assert_eq!(mock.text().as_deref(), Some(after));
+        }
     }
 }

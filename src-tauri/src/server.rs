@@ -12,6 +12,9 @@
 //! with the logger history; later logger lines are forwarded too.
 //! On WS close, if exactly one client remains it becomes last-active and a
 //! synthetic `CLIENT->MAIN::used-recently {isOverlay:true}` is emitted.
+//! While no client is connected (the page is still loading, or restarting
+//! after a crash), a price check, the focus state and notices are held for
+//! the next client instead of being dropped ([`hold_time`]).
 //!
 //! Security: the trust check (`is_trusted`) runs as a middleware in front of
 //! every route, before routing, so untrusted requests (incl. WebSocket
@@ -24,6 +27,7 @@
 
 use crate::config_store::ConfigStore;
 use crate::logger::Logger;
+use crate::notice::Notice;
 use crate::proxy::Proxy;
 use crate::types::{Game, IpcEvent, Target};
 use axum::body::Body;
@@ -41,7 +45,9 @@ use serde::Deserialize;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
+use tokio::time::Instant;
 
 /// Largest WebSocket message accepted from a client (configs are well below).
 pub const MAX_WS_MESSAGE: usize = 8 * 1024 * 1024;
@@ -50,6 +56,10 @@ pub const EV_USED_RECENTLY: &str = "CLIENT->MAIN::used-recently";
 pub const EV_SAVE_CONFIG: &str = "CLIENT->MAIN::save-config";
 pub const EV_CONFIG_CHANGED: &str = "MAIN->CLIENT::config-changed";
 pub const EV_LOG_ENTRY: &str = "MAIN->CLIENT::log-entry";
+pub const EV_NOTICE: &str = "MAIN->CLIENT::notice";
+pub const EV_ITEM_TEXT: &str = "MAIN->CLIENT::item-text";
+pub const EV_OCR_TEXT: &str = "MAIN->CLIENT::ocr-text";
+pub const EV_FOCUS_CHANGE: &str = "MAIN->OVERLAY::focus-change";
 
 pub struct ServerOptions {
     pub game: Game,
@@ -79,6 +89,11 @@ impl ServerHandle {
     /// Send an event to the last-active client or to all clients.
     pub fn send_event(&self, target: Target, event: IpcEvent) {
         self.bus.send(target, &event);
+    }
+
+    /// Tell the player that something did not work (`detail`: the hotkey).
+    pub fn notice(&self, notice: Notice, detail: Option<&str>) {
+        self.bus.notice(notice, detail);
     }
 
     /// Every event received from any client (`onEventAnyClient`).
@@ -133,6 +148,48 @@ struct BusInner {
     next_id: ClientId,
     clients: Vec<(ClientId, mpsc::UnboundedSender<Utf8Bytes>)>,
     last_active: Option<ClientId>,
+    /// Events sent while no client was connected, in order.
+    held: Vec<Held>,
+}
+
+struct Held {
+    event: IpcEvent,
+    until: Option<Instant>,
+}
+
+/// How long an event waits for a client when none is connected: `None` = it
+/// is dropped, `Some(None)` = until then (a state, always the latest one).
+fn hold_time(event: &str) -> Option<Option<Duration>> {
+    match event {
+        // later, a price check would open long after the hotkey
+        EV_ITEM_TEXT | EV_OCR_TEXT => Some(Some(Duration::from_secs(5))),
+        EV_NOTICE => Some(Some(Duration::from_secs(60))),
+        EV_FOCUS_CHANGE => Some(None),
+        _ => None,
+    }
+}
+
+const MAX_HELD: usize = 16;
+
+impl BusInner {
+    fn hold(&mut self, event: &IpcEvent) {
+        let Some(time) = hold_time(&event.name) else {
+            return;
+        };
+        self.held.retain(|h| {
+            // only the last price check and the last state count
+            let same = h.event.name == event.name
+                && (event.name != EV_NOTICE || h.event.payload == event.payload);
+            !same
+        });
+        if self.held.len() == MAX_HELD {
+            self.held.remove(0);
+        }
+        self.held.push(Held {
+            event: event.clone(),
+            until: time.map(|t| Instant::now() + t),
+        });
+    }
 }
 
 impl Bus {
@@ -182,12 +239,36 @@ impl Bus {
         }
     }
 
+    /// What was sent while no client was connected.
+    fn take_held(&self) -> Vec<IpcEvent> {
+        let now = Instant::now();
+        std::mem::take(&mut self.inner.lock().held)
+            .into_iter()
+            .filter(|h| h.until.is_none_or(|until| now < until))
+            .map(|h| h.event)
+            .collect()
+    }
+
+    fn notice(&self, notice: Notice, detail: Option<&str>) {
+        self.send(
+            Target::Broadcast,
+            &IpcEvent::new(
+                EV_NOTICE,
+                serde_json::json!({ "code": notice.code(), "detail": detail }),
+            ),
+        );
+    }
+
     fn send(&self, target: Target, event: &IpcEvent) {
         let Ok(json) = serde_json::to_string(event) else {
             return;
         };
         let msg = Utf8Bytes::from(json);
-        let inner = self.inner.lock();
+        let mut inner = self.inner.lock();
+        if inner.clients.is_empty() {
+            inner.hold(event);
+            return;
+        }
         match target {
             Target::Broadcast => {
                 for (_, tx) in &inner.clients {
@@ -357,9 +438,14 @@ fn deny() -> Response {
 }
 
 async fn config_route(State(st): State<Arc<AppState>>) -> Response {
+    let contents = st.config.load().await;
+    if let Some(problem) = st.config.take_problem() {
+        st.logger.write(&format!("error [config] {problem}"));
+        st.bus.notice(Notice::ConfigReset, None);
+    }
     let body = serde_json::json!({
         "version": st.version,
-        "contents": st.config.load().await,
+        "contents": contents,
     });
     (
         [
@@ -410,6 +496,10 @@ async fn handle_socket(socket: WebSocket, st: Arc<AppState>) {
             serde_json::json!({ "message": st.logger.history() }),
         ),
     );
+    // the page registers its handlers before it can receive a message
+    for event in st.bus.take_held() {
+        st.bus.send_to(id, &event);
+    }
 
     while let Some(msg) = stream.next().await {
         let text = match msg {
@@ -445,6 +535,7 @@ async fn handle_client_event(st: &AppState, id: ClientId, event: IpcEvent) {
         if let Err(err) = st.config.save(&cfg.contents, cfg.is_temporary).await {
             st.logger
                 .write(&format!("error [config] failed to save the config: {err}"));
+            st.bus.notice(Notice::ConfigNotSaved, None);
         }
         st.bus.send(
             Target::Broadcast,

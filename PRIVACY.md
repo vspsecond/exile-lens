@@ -39,18 +39,25 @@ builds or behind any option. This is enforced in the code: the key event
 type cannot be printed, and an automated check fails the build if a log line
 mentions a key press (`src-tauri/src/input.rs`, `src-tauri/tests/privacy.rs`).
 
+Windows sometimes drops such a hook without a word. To notice that, Exile Lens
+compares the time of your last input (Windows gives only the time) with the
+last time the hook was called, and sets the hook again.
+
 ## Your clipboard
 
 Only when you press a price-check hotkey, Exile Lens copies the item under
 the cursor (Ctrl+C), reads that text and then puts back what was on your
-clipboard before. Text that is not a Path of Exile item is ignored. The item
+clipboard before: text, a picture or copied files. That content is only held
+in memory for this moment, and Windows is asked to keep it out of the
+clipboard history. Text that is not a Path of Exile item is ignored. The item
 text is used for the price check only and is never logged or saved. Only when
 you press the star in a Path of Exile 2 price check does the app keep that
 search (see "What stays on your PC").
 
 Chat commands and stash searches (on your hotkey or a click in the overlay)
-put their own text on the clipboard, paste it into the game and then put
-back what was there before.
+put their own text on the clipboard and paste it into the game. That text
+stays on the clipboard, unless you turn on the setting that puts back what
+was there before (Settings, General).
 
 ## Your screen
 
@@ -68,13 +75,16 @@ In `%APPDATA%\com.vspsecond.exile-lens\`:
 
 - your settings (`poe1\config.json`, `poe2\config.json`), including the
   account name you may enter to mark your own listings; it is only compared
-  on your PC and never sent;
+  on your PC and never sent. A damaged settings file is kept next to it as
+  `config.broken.json`;
 - in `poe2\config.json`, the searches you saved with the star (the newest
   50, until you remove them): the item's name, the stats you selected, the
   league, the search itself and the last prices found;
-- `exile-lens.log`: app events such as start-up, errors and which service
-  answered. It never contains item text, clipboard text or key presses and
-  is replaced on every start;
+- `exile-lens.log`: app events such as start-up (with the app, Windows and
+  WebView2 versions), errors and which service answered. It never contains
+  item text, clipboard text or key presses. Each start begins a new file and
+  keeps the one before it as `exile-lens.old.log`, so an error can still be
+  looked up after a restart;
 - `trade-browser\`: browser data of the trade window you can open from a
   price check (for example your sign-in on pathofexile.com or
   pathofexile2.com, if you sign in there).

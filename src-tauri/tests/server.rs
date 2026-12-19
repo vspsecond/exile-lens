@@ -3,6 +3,7 @@
 
 use exile_lens_lib::config_store::ConfigStore;
 use exile_lens_lib::logger::Logger;
+use exile_lens_lib::notice::Notice;
 use exile_lens_lib::server::{self, ServerHandle, ServerOptions};
 use exile_lens_lib::types::{Game, IpcEvent, Target};
 use std::path::PathBuf;
@@ -465,6 +466,63 @@ async fn trusted_ws_events_both_ways() {
 
     // server still serves HTTP
     assert_eq!(get(p, "/", &[host(p)]).await.status, 200);
+}
+
+/// A price check must not vanish while the page is loading or restarting.
+#[tokio::test]
+async fn events_without_a_client_wait_for_the_next_one() {
+    let env = start(Game::Poe1).await;
+    let p = env.handle.port;
+    let send = |target, name: &str, payload| {
+        env.handle.send_event(target, IpcEvent::new(name, payload));
+    };
+    for x in [1, 2] {
+        send(
+            Target::LastActive,
+            "MAIN->CLIENT::item-text",
+            serde_json::json!({ "x": x }),
+        );
+    }
+    send(
+        Target::Broadcast,
+        "MAIN->OVERLAY::focus-change",
+        serde_json::json!({ "overlay": true }),
+    );
+    env.handle.notice(Notice::HotkeyTaken, Some("F5"));
+    // anything else is only for a page that is there
+    send(
+        Target::Broadcast,
+        "MAIN->OVERLAY::overlay-attached",
+        serde_json::Value::Null,
+    );
+
+    let (_, ws) = ws_handshake(p, &ws_headers(p)).await;
+    let mut ws = ws.unwrap();
+    let mut names = Vec::new();
+    for _ in 0..4 {
+        let event = ws.recv_event().await.unwrap();
+        if event.name == "MAIN->CLIENT::item-text" {
+            assert_eq!(event.payload["x"], 2, "only the last price check");
+        }
+        if event.name == "MAIN->CLIENT::notice" {
+            assert_eq!(event.payload["code"], "hotkey_taken");
+            assert_eq!(event.payload["detail"], "F5");
+        }
+        names.push(event.name);
+    }
+    assert_eq!(
+        names,
+        [
+            "MAIN->CLIENT::log-entry",
+            "MAIN->CLIENT::item-text",
+            "MAIN->OVERLAY::focus-change",
+            "MAIN->CLIENT::notice",
+        ]
+    );
+    // delivered once
+    env.logger.write("info [test] marker");
+    let next = ws.recv_event().await.unwrap();
+    assert_eq!(next.name, "MAIN->CLIENT::log-entry");
 }
 
 #[tokio::test]

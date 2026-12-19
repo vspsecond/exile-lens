@@ -72,6 +72,8 @@ so the tome closes too) or a click in the game hides these prices.
 | `hardening.rs` | navigation lock, external links, WebView permissions |
 | `updater.rs` | auto-update from the signed GitHub releases |
 | `keys.rs` | key names and codes |
+| `notice.rs` | the messages shown when something failed without the player seeing it |
+| `logger.rs` | the app's events for the log file and the Debug page |
 
 ## Design
 
@@ -83,6 +85,13 @@ so the tome closes too) or a click in the game hides these prices.
 - **Overlay states**: attached (shown, click-through), active (takes focus
   for a price check), back to the game (click-through), hidden when another
   app is in front.
+- **No silent failures**: the core sends `MAIN->CLIENT::notice` with a code
+  (no item copied, hotkey taken, settings not saved, ...) and the UI shows
+  the text `notices.<code>` of its language over the game. Events sent while
+  the page is loading or restarting wait for it.
+- **Recovery**: when the WebView2 page or browser process ends, the overlay
+  is loaded again and put back over the game, at most three times in two
+  minutes. Keyboard and mouse hooks that Windows dropped are set again.
 - **One action per key press**: a hotkey sends one copy, one chat message,
   one stash search or one stash tab switch, as GGG's rules for third-party tools require.
 - **Privacy**: the keyboard hook only reacts to the keys listed in
