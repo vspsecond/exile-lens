@@ -6,7 +6,7 @@
 //! always works so the overlay can never stay hidden.
 
 use crate::control::OverlayControl;
-use crate::input::InputEvent;
+use crate::input::{InputEvent, WantsMouse};
 use crate::server::ServerHandle;
 use crate::types::{IpcEvent, Target};
 use std::sync::Arc;
@@ -59,6 +59,11 @@ impl VisState {
                 DELAY_DEFAULT
             },
         );
+    }
+
+    /// A mouse move only matters when it can show the overlay again.
+    fn wants_mouse(&self) -> bool {
+        !self.is_overlay_visible || self.timer.is_some()
     }
 
     /// The hide timer fired.
@@ -117,8 +122,10 @@ pub fn start(
             );
         };
         let mut st = VisState::new();
+        let mouse = WantsMouse::default();
         loop {
             let deadline = st.timer;
+            mouse.set(st.wants_mouse());
             tokio::select! {
                 ev = input.recv() => match ev {
                     Ok(ev) => match classify(&ev) {
@@ -157,13 +164,15 @@ mod tests {
         let mut st = VisState::new();
         // Visible and no timer: make_visible is a no-op.
         assert_eq!(st.make_visible(), None);
+        assert!(!st.wants_mouse());
         st.make_invisible(now, false);
+        assert!(st.wants_mouse());
         assert_eq!(st.timer, Some(now + DELAY_DEFAULT));
         // Repeated Alt keydown does not restart the timer.
         st.make_invisible(now + Duration::from_millis(50), false);
         assert_eq!(st.timer, Some(now + DELAY_DEFAULT));
         assert_eq!(st.on_timer(), Some(false));
-        assert!(!st.is_overlay_visible);
+        assert!(!st.is_overlay_visible && st.wants_mouse());
         // Already invisible: no new timer.
         st.make_invisible(now, false);
         assert_eq!(st.timer, None);

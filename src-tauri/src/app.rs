@@ -14,7 +14,7 @@ use crate::server::{self, ServerOptions};
 use crate::shortcuts::{Shortcuts, ShortcutsDeps};
 use crate::types::{Game, HostConfig};
 use crate::updater::Updater;
-use crate::{hardening, input, visibility};
+use crate::{hardening, input, overlay, visibility};
 use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -302,6 +302,7 @@ struct TrayState {
 fn setup(app: &AppHandle) -> anyhow::Result<()> {
     let tracker = GameTracker::start();
     let input_tx = input::start_hooks();
+    tauri::async_runtime::spawn(listen_while_in_front(tracker.clone()));
     let tray_state = Arc::new(TrayState {
         overlay_key: Mutex::new("Shift + Space".into()),
     });
@@ -324,6 +325,27 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         });
     }
     Ok(())
+}
+
+/// Keyboard and mouse are only listened to while a game or a window of ours
+/// is in front.
+async fn listen_while_in_front(tracker: Arc<GameTracker>) {
+    use tokio::sync::broadcast::error::RecvError;
+    let mut games = tracker.subscribe();
+    let mut foreground = tracker.subscribe_foreground();
+    loop {
+        let in_front = *foreground.borrow_and_update();
+        input::listen(
+            Game::ALL.iter().any(|&game| tracker.is_focused(game))
+                || overlay::is_own_window(in_front),
+        );
+        tokio::select! {
+            changed = foreground.changed() => if changed.is_err() { return },
+            // a window can become the game's while it is in front: it gets its
+            // title a bit later
+            event = games.recv() => if matches!(event, Err(RecvError::Closed)) { return },
+        }
+    }
 }
 
 async fn start_game(

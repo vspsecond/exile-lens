@@ -904,6 +904,11 @@ fn no_window_text(has_webview2: bool) -> &'static str {
     }
 }
 
+/// The window belongs to this app (overlay, trade window, message box).
+pub fn is_own_window(hwnd: isize) -> bool {
+    hwnd != 0 && native::is_own_window(hwnd)
+}
+
 /// For the log: the WebView2 version on this PC.
 pub fn webview2_version() -> Option<String> {
     native::webview2_version()

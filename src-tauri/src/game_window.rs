@@ -2,8 +2,9 @@
 //!
 //! A dedicated thread with a message loop and SetWinEventHook
 //! (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_OBJECT_NAMECHANGE on
-//! the foreground window, EVENT_OBJECT_LOCATIONCHANGE / EVENT_OBJECT_DESTROY on
-//! an attached game window). A window belongs to a game when its title equals
+//! the foreground window, EVENT_OBJECT_DESTROY on an attached game window) and a
+//! timer that follows the position of that window. EVENT_OBJECT_LOCATIONCHANGE
+//! would also report every move of the cursor over it. A window belongs to a game when its title equals
 //! that game's title EXACTLY. Emits events with the game's client area in
 //! physical screen pixels (GetClientRect + ClientToScreen).
 //! `has_access = Some(false)` when the game runs elevated and we don't.
@@ -272,12 +273,14 @@ mod win {
         DispatchMessageW, GetClientRect, GetForegroundWindow, GetMessageW, GetWindowTextLengthW,
         GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, PostMessageW,
         PostThreadMessageW, RegisterWindowMessageW, SetForegroundWindow, SetTimer,
-        TranslateMessage, CHILDID_SELF, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
-        EVENT_OBJECT_NAMECHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, MSG,
-        OBJID_WINDOW, STATE_SYSTEM_FOCUSED, WINEVENT_OUTOFCONTEXT, WM_APP,
+        TranslateMessage, CHILDID_SELF, EVENT_OBJECT_DESTROY, EVENT_OBJECT_NAMECHANGE,
+        EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, MSG, OBJID_WINDOW, STATE_SYSTEM_FOCUSED,
+        WINEVENT_OUTOFCONTEXT, WM_APP,
     };
 
     const OW_FOREGROUND_TIMER_MS: u32 = 83; // 12 fps
+    /// No game is open: only a missed start is looked for.
+    const NO_GAME_TIMER_MS: u32 = 500;
     const WM_RECHECK: u32 = WM_APP + 0x45;
 
     #[derive(Debug, Clone, Copy)]
@@ -295,13 +298,12 @@ mod win {
     #[derive(Default)]
     struct Target {
         hwnd: isize,
-        location_hook: Option<HWINEVENTHOOK>,
         destroy_hook: Option<HWINEVENTHOOK>,
         is_focused: bool,
         is_destroyed: bool,
     }
 
-    struct HookState {
+    pub(super) struct HookState {
         inner: Arc<Inner>,
         targets: [Target; 2],
         foreground_window: isize,
@@ -403,20 +405,12 @@ mod win {
             WINEVENT_OUTOFCONTEXT,
         );
         // FIXES: ForegroundLockTimeout (even when = 0); Also edge cases when apps stealing FG window.
-        SetTimer(None, 0, OW_FOREGROUND_TIMER_MS, Some(timer_proc));
+        let mut every_ms = OW_FOREGROUND_TIMER_MS;
+        let mut timer = SetTimer(None, 0, every_ms, Some(timer_proc));
         // The thread has a message queue now; `set_title` may post to it.
         *inner.thread_id.lock() = GetCurrentThreadId();
 
-        let uipi_test_msg = RegisterWindowMessageW(w!("ELECTRON_OVERLAY_UIPI_TEST"));
-        STATE.with_borrow_mut(|s| {
-            *s = Some(HookState {
-                inner,
-                targets: Default::default(),
-                foreground_window: 0,
-                fg_namechange_hook: None,
-                uipi_test_msg,
-            })
-        });
+        STATE.with_borrow_mut(|s| *s = Some(HookState::new(inner)));
 
         // Initial foreground window (like `hook_thread` in windows.c).
         let fg = GetForegroundWindow().0 as isize;
@@ -437,6 +431,20 @@ mod win {
             }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+            let game_open = STATE.with_borrow(|s| {
+                s.as_ref()
+                    .is_some_and(|s| s.targets.iter().any(|t| t.hwnd != 0))
+            });
+            let wanted_ms = if game_open {
+                OW_FOREGROUND_TIMER_MS
+            } else {
+                NO_GAME_TIMER_MS
+            };
+            if wanted_ms != every_ms {
+                every_ms = wanted_ms;
+                // the same timer with another interval
+                timer = SetTimer(None, timer, every_ms, Some(timer_proc));
+            }
         }
     }
 
@@ -505,6 +513,16 @@ mod win {
     }
 
     impl HookState {
+        pub(super) fn new(inner: Arc<Inner>) -> Self {
+            Self {
+                inner,
+                targets: Default::default(),
+                foreground_window: 0,
+                fg_namechange_hook: None,
+                uipi_test_msg: unsafe { RegisterWindowMessageW(w!("ELECTRON_OVERLAY_UIPI_TEST")) },
+            }
+        }
+
         fn emit(&self, e: GameWindowEvent) {
             #[cfg(debug_assertions)]
             eprintln!("[game_window] {e:?}");
@@ -514,6 +532,7 @@ mod win {
         unsafe fn handle(&mut self, ev: Ev) {
             match ev {
                 Ev::Timer => {
+                    self.follow_windows();
                     let system_fg = GetForegroundWindow().0 as isize;
                     if self.foreground_window != system_fg
                         && msaa_check_window_focused_state(system_fg)
@@ -539,13 +558,6 @@ mod win {
                                 if is_self && hwnd != 0 && hwnd == self.targets[idx(game)].hwnd {
                                     self.targets[idx(game)].is_destroyed = true;
                                     self.check_and_handle_window(0, game);
-                                }
-                            }
-                        }
-                        EVENT_OBJECT_LOCATIONCHANGE => {
-                            for game in Game::ALL {
-                                if is_self && hwnd != 0 && hwnd == self.targets[idx(game)].hwnd {
-                                    self.handle_movesize_event(game);
                                 }
                             }
                         }
@@ -577,7 +589,7 @@ mod win {
             }
         }
 
-        unsafe fn handle_new_foreground(&mut self, hwnd: isize) {
+        pub(super) unsafe fn handle_new_foreground(&mut self, hwnd: isize) {
             #[cfg(debug_assertions)]
             eprintln!(
                 "[game_window] foreground {hwnd:#x} title={:?}",
@@ -632,10 +644,19 @@ mod win {
             }
         }
 
-        unsafe fn handle_movesize_event(&mut self, game: Game) {
-            if let Some(bounds) = get_content_bounds(self.targets[idx(game)].hwnd) {
-                self.sync_shared(game, Some(bounds));
-                self.emit(GameWindowEvent::MoveResize { game, bounds });
+        pub(super) fn follow_windows(&mut self) {
+            for game in Game::ALL {
+                let hwnd = self.targets[idx(game)].hwnd;
+                if hwnd == 0 {
+                    continue;
+                }
+                let Some(bounds) = get_content_bounds(hwnd) else {
+                    continue;
+                };
+                if self.inner.targets.lock()[idx(game)].bounds != Some(bounds) {
+                    self.sync_shared(game, Some(bounds));
+                    self.emit(GameWindowEvent::MoveResize { game, bounds });
+                }
             }
         }
 
@@ -649,10 +670,7 @@ mod win {
 
         fn unhook_target(&mut self, game: Game) {
             let t = &mut self.targets[idx(game)];
-            for hook in [t.location_hook.take(), t.destroy_hook.take()]
-                .into_iter()
-                .flatten()
-            {
+            if let Some(hook) = t.destroy_hook.take() {
                 let _ = unsafe { UnhookWinEvent(hook) };
             }
         }
@@ -700,15 +718,6 @@ mod win {
             if tid == 0 {
                 return;
             }
-            let location = SetWinEventHook(
-                EVENT_OBJECT_LOCATIONCHANGE,
-                EVENT_OBJECT_LOCATIONCHANGE,
-                None,
-                Some(hook_proc),
-                0,
-                tid,
-                WINEVENT_OUTOFCONTEXT,
-            );
             let destroy = SetWinEventHook(
                 EVENT_OBJECT_DESTROY,
                 EVENT_OBJECT_DESTROY,
@@ -718,7 +727,6 @@ mod win {
                 tid,
                 WINEVENT_OUTOFCONTEXT,
             );
-            self.targets[i].location_hook = (!location.is_invalid()).then_some(location);
             self.targets[i].destroy_hook = (!destroy.is_invalid()).then_some(destroy);
 
             let has_access = self.has_uipi_access(hwnd);
@@ -785,5 +793,88 @@ mod tests {
                 ..Default::default()
             }
         );
+    }
+    /// With a window of our own that is never activated.
+    #[cfg(windows)]
+    #[test]
+    fn follows_the_window() {
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        };
+        let (tx, mut events) = broadcast::channel(16);
+        let targets = Game::ALL.map(|g| TargetShared {
+            title: format!("{} test window", g.id()),
+            ..Default::default()
+        });
+        let inner = Arc::new(Inner {
+            targets: Mutex::new(targets),
+            tx,
+            fg_tx: watch::channel(0).0,
+            thread_id: Mutex::new(0),
+        });
+        let rect = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        // SAFETY: the window is made, moved and destroyed on this thread.
+        let moved = unsafe {
+            let hwnd = CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("poe2 test window"),
+                WS_POPUP,
+                -3000,
+                -3000,
+                300,
+                200,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let mut state = win::HookState::new(inner.clone());
+            state.handle_new_foreground(hwnd.0 as isize);
+            state.follow_windows();
+            SetWindowPos(
+                hwnd,
+                None,
+                -2900,
+                -3000,
+                320,
+                200,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+            state.follow_windows();
+            state.follow_windows();
+            DestroyWindow(hwnd).unwrap();
+            state.follow_windows();
+            rect(-2900, -3000, 320, 200)
+        };
+        let mut got = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            got.push(match event {
+                GameWindowEvent::Attach { game, bounds, .. } => ("attach", game, Some(bounds)),
+                GameWindowEvent::Focus { game } => ("focus", game, None),
+                GameWindowEvent::MoveResize { game, bounds } => ("move", game, Some(bounds)),
+                GameWindowEvent::Blur { game } => ("blur", game, None),
+                GameWindowEvent::Detach { game } => ("detach", game, None),
+            });
+        }
+        let game = Game::Poe2;
+        assert_eq!(
+            got,
+            [
+                ("attach", game, Some(rect(-3000, -3000, 300, 200))),
+                ("focus", game, None),
+                ("move", game, Some(moved)),
+            ]
+        );
+        assert_eq!(inner.targets.lock()[idx(game)].bounds, Some(moved));
     }
 }

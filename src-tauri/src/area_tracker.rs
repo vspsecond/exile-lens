@@ -9,7 +9,7 @@
 
 use crate::control::OverlayControl;
 use crate::game_window::GameTracker;
-use crate::input::{self, InputEvent};
+use crate::input::{self, InputEvent, WantsMouse};
 use crate::server::ServerHandle;
 use crate::types::{Game, IpcEvent, Target};
 use parking_lot::Mutex;
@@ -138,6 +138,8 @@ fn on_mouse_down(t: &Tracking, x: i32, y: i32) -> Action {
 
 pub struct AreaTracker {
     tracking: Mutex<Option<Tracking>>,
+    /// On with `tracking` or `screen_text_prices`; changed under that lock.
+    mouse: WantsMouse,
     game: Game,
     tracker: Arc<GameTracker>,
     /// Game window for which Escape is held back (closes the price check).
@@ -173,6 +175,7 @@ impl AreaTracker {
     ) -> Arc<Self> {
         let this = Arc::new(AreaTracker {
             tracking: Mutex::new(None),
+            mouse: WantsMouse::default(),
             game,
             tracker,
             escape_hwnd: Mutex::new(None),
@@ -187,7 +190,10 @@ impl AreaTracker {
                         Ok(ev) if ev.name == "OVERLAY->MAIN::track-area" => {
                             match serde_json::from_value::<TrackAreaPayload>(ev.payload) {
                                 Ok(p) => {
-                                    *tracker.tracking.lock() = Some(Tracking::from_payload(&p));
+                                    let mut tracking = tracker.tracking.lock();
+                                    *tracking = Some(Tracking::from_payload(&p));
+                                    tracker.mouse.set(true);
+                                    drop(tracking);
                                     tracker.grab_escape();
                                 }
                                 Err(err) => log::warn!("[WidgetAreaTracker] bad track-area payload: {err}"),
@@ -268,8 +274,12 @@ impl AreaTracker {
     }
 
     pub fn remove_listeners(&self) {
-        *self.tracking.lock() = None;
-        self.screen_text_prices.store(false, Ordering::Relaxed);
+        {
+            let mut tracking = self.tracking.lock();
+            *tracking = None;
+            self.screen_text_prices.store(false, Ordering::Relaxed);
+            self.mouse.set(false);
+        }
         if let Some(hwnd) = self.escape_hwnd.lock().take() {
             input::clear_escape_grab(hwnd);
         }
@@ -303,7 +313,9 @@ impl AreaTracker {
     /// Prices of a screen read were just shown over a game panel, without
     /// overlay focus: they close with that panel (Esc or a click in the game).
     pub fn screen_text_shown(&self) {
+        let _tracking = self.tracking.lock();
         self.screen_text_prices.store(true, Ordering::Relaxed);
+        self.mouse.set(true);
     }
 
     fn grab_escape(&self) {

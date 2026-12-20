@@ -6,6 +6,11 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- The map timer reads only the new lines of the game's log, once a second, and saves the statistics less often
+- While another program is in front, Exile Lens gets no key and no mouse movement at all, and the map timer stops drawing
+- Far less load on your PC while you play: Exile Lens follows the mouse only while a price check or the Expedition tome prices are open or while you hold Ctrl or Alt, no longer on every movement
+
 ## 0.17.0 - 2026-12-20
 
 ### Added

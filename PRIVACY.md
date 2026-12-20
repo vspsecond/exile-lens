@@ -24,7 +24,12 @@ tool, not affiliated with or endorsed by Grinding Gear Games.
 
 To react to a few keys while you play, Exile Lens uses a keyboard and mouse
 hook, as Awakened PoE Trade and Exiled Exchange 2 do. Windows passes every
-key press to such a hook. Exile Lens only acts on these:
+key press to such a hook. The hooks are only there while the game or an Exile
+Lens window is in front: a few seconds after you switch to another program
+they are removed, and Exile Lens gets no key and no mouse movement from it.
+The mouse hook is only there while it is needed: while you hold Ctrl, while a
+price check or the Expedition tome prices are open, and while Alt hides the
+overlay. Exile Lens only acts on these:
 
 - Esc: closes an open price check, and the Expedition tome prices along
   with the tome
@@ -41,9 +46,9 @@ builds or behind any option. This is enforced in the code: the key event
 type cannot be printed, and an automated check fails the build if a log line
 mentions a key press (`src-tauri/src/input.rs`, `src-tauri/tests/privacy.rs`).
 
-Windows sometimes drops such a hook without a word. To notice that, Exile Lens
-compares the time of your last input (Windows gives only the time) with the
-last time the hook was called, and sets the hook again.
+Windows sometimes drops such a hook without a word. So Exile Lens compares the
+time of your last input (Windows gives only the time) with the last time the
+keyboard hook was called, and sets the hook again when they differ.
 
 ## Your clipboard
 

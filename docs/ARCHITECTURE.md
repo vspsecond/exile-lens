@@ -62,7 +62,10 @@ level. A map entered again, or a side area entered from it, is still the
 same run: the game gives each area a seed that tells it apart. Time is counted with
 the log's own uptime column. The core sends the current run when it changes
 (`MAIN->CLIENT::map-timer`) and the finished ones (`MAIN->CLIENT::map-runs`);
-the UI counts the seconds in between and computes the statistics. Nothing
+the UI counts the seconds in between (not while another program is in front)
+and computes the statistics. The log stays open and is asked once a second
+for the bytes added since; the runs are saved at most every two minutes and
+when the game closes, as lost ones are read from the log again. Nothing
 in the app acts on the game because of the log, as GGG's rules require.
 
 ## Modules (`src-tauri/src`)
@@ -106,7 +109,16 @@ in the app acts on the game because of the log, as GGG's rules require.
   the page is loading or restarting wait for it.
 - **Recovery**: when the WebView2 page or browser process ends, the overlay
   is loaded again and put back over the game, at most three times in two
-  minutes. Keyboard and mouse hooks that Windows dropped are set again.
+  minutes. A keyboard hook that Windows may have dropped is set again.
+- **Light while playing**: Windows waits for a low-level hook on every event,
+  and a gaming mouse sends thousands of moves a second. So the keyboard hook
+  is only there while a game or a window of ours is in front, and the mouse
+  hook only while something needs it (`WantsMouse` in `input.rs`): Ctrl is
+  held, a price check or the tome prices are open, the overlay is hidden with
+  Alt. The game window is compared with its last place 12 times a second (twice
+  while no game runs) instead of listening to every object that moves on the
+  screen. Keep it that way: no event hook for object moves, no mouse hook
+  without a use, no animation in a widget that stays on the screen.
 - **One action per key press**: a hotkey sends one copy, one chat message,
   one stash search or one stash tab switch, as GGG's rules for third-party tools require.
 - **Privacy**: the keyboard hook only reacts to the keys listed in
