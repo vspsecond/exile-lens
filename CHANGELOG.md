@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.17.0 - 2026-12-20
+
 ### Added
 - The map timer reads the game's log file (Client.txt) only while it is on, skips the chat in it and sends nothing (see the privacy policy)
 - Map statistics (stopwatch in the overlay menu): maps per hour, average time, deaths, level ups, hideout and AFK time, per map and per day
