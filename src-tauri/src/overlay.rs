@@ -684,7 +684,14 @@ impl GameOverlay {
         if !loop_guard.may_restart(Instant::now()) {
             self.logger
                 .write("error [Overlay] it keeps stopping, not started again");
-            std::thread::spawn(|| native::error_box("Exile Lens", KEEPS_STOPPING_TEXT));
+            let game_window = self.tracker.hwnd(self.game);
+            std::thread::spawn(move || {
+                // the box takes the keyboard: not while the game has it
+                while game_window.is_some_and(native::is_foreground) {
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                native::error_box("Exile Lens", KEEPS_STOPPING_TEXT);
+            });
             return;
         }
         match crash {
