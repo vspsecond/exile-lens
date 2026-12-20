@@ -145,7 +145,9 @@ pub fn local_ms(year: i64, month: i64, day: i64, seconds: i64) -> i64 {
 pub struct LogTail {
     path: PathBuf,
     file: File,
+    /// Up to here it was read; the file's own cursor is at the same place.
     pos: u64,
+    buf: Vec<u8>,
     /// Start of a line whose end was not written yet.
     partial: Vec<u8>,
     /// Started inside the file: the first line may be cut.
@@ -158,12 +160,14 @@ const MAX_LINE: usize = 64 * 1024;
 impl LogTail {
     /// Starts `back` bytes before the end.
     pub fn open(path: &Path, back: u64) -> io::Result<Self> {
-        let file = File::open(path)?;
+        let mut file = File::open(path)?;
         let pos = file.metadata()?.len().saturating_sub(back);
+        file.seek(SeekFrom::Start(pos))?;
         Ok(Self {
             path: path.to_path_buf(),
             file,
             pos,
+            buf: vec![0; 64 * 1024],
             partial: Vec::new(),
             skip_line: pos > 0,
         })
@@ -173,21 +177,29 @@ impl LogTail {
         &self.path
     }
 
+    /// Starts again when the file was emptied, or deleted and made again by the
+    /// game. Once in a while is enough: it opens the file, [`LogTail::read`]
+    /// only asks for the bytes after the last ones.
+    pub fn check(&mut self) -> io::Result<()> {
+        let mut file = File::open(&self.path)?;
+        if file.metadata()?.len() < self.pos {
+            *self = Self::open(&self.path, u64::MAX)?;
+        } else {
+            file.seek(SeekFrom::Start(self.pos))?;
+            self.file = file;
+        }
+        Ok(())
+    }
+
     /// Gives every line completed since the last call.
     pub fn read(&mut self, mut on_line: impl FnMut(&str)) -> io::Result<()> {
-        // emptied, or deleted and made again by the game
-        if std::fs::metadata(&self.path)?.len() < self.pos {
-            *self = Self::open(&self.path, u64::MAX)?;
-        }
-        self.file.seek(SeekFrom::Start(self.pos))?;
-        let mut buf = vec![0; 256 * 1024];
         loop {
-            let n = self.file.read(&mut buf)?;
+            let n = self.file.read(&mut self.buf)?;
             if n == 0 {
                 return Ok(());
             }
             self.pos += n as u64;
-            let mut chunk = &buf[..n];
+            let mut chunk = &self.buf[..n];
             while let Some(end) = chunk.iter().position(|&b| b == b'\n') {
                 self.partial.extend_from_slice(&chunk[..end]);
                 chunk = &chunk[end + 1..];
@@ -344,7 +356,14 @@ mod tests {
 
         // the player emptied the file
         std::fs::write(&path, "new\n").unwrap();
+        tail.check().unwrap();
         assert_eq!(read(&mut tail), ["new"]);
+        // deleted, and the game made it again
+        std::fs::remove_file(&path).unwrap();
+        assert!(tail.check().is_err());
+        std::fs::write(&path, "new\nagain\n").unwrap();
+        tail.check().unwrap();
+        assert_eq!(read(&mut tail), ["again"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

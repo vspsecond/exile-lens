@@ -25,8 +25,14 @@ pub const EV_RUNS: &str = "MAIN->CLIENT::map-runs";
 
 const HISTORY_FILE: &str = "map-history.json";
 const MAX_RUNS: usize = 10_000;
-const POLL: Duration = Duration::from_millis(500);
-const LOOK_FOR_GAME: Duration = Duration::from_secs(2);
+/// How often the log is read while the game runs. The times come from the log,
+/// so only the start of a new map is shown this much later.
+const POLL: Duration = Duration::from_secs(1);
+/// How often the game and its log file are looked for.
+const LOOK_FOR_GAME: Duration = Duration::from_secs(5);
+/// New maps are written to the history file this much later, all at once. What
+/// is lost when the app ends before is read from the log again.
+const SAVE_DELAY: Duration = Duration::from_secs(120);
 /// How much of the log is read at the start, to catch up on the maps played
 /// since the app last ran and to know the current one.
 const CATCH_UP: u64 = 16 * 1024 * 1024;
@@ -357,13 +363,18 @@ impl MapTimer {
         let (commands, receiver) = mpsc::channel();
         let path = data_dir.join(HISTORY_FILE);
         let service = Service {
-            find_log: Box::new(move || {
-                let hwnd = windows.hwnd(game)?;
-                Some(
-                    crate::game_window::exe_of_window(hwnd)
-                        .and_then(|exe| client_log::log_of_exe(&exe)),
-                )
-            }),
+            find_log: {
+                let mut known: Option<(isize, PathBuf)> = None;
+                Box::new(move || {
+                    let hwnd = windows.hwnd(game)?;
+                    if known.as_ref().is_none_or(|(of, _)| *of != hwnd) {
+                        known = crate::game_window::exe_of_window(hwnd)
+                            .and_then(|exe| client_log::log_of_exe(&exe))
+                            .map(|log| (hwnd, log));
+                    }
+                    Some(known.as_ref().map(|(_, log)| log.clone()))
+                })
+            },
             send: Box::new(move |name, payload| {
                 server.send_event(Target::Broadcast, IpcEvent::new(name, payload));
             }),
@@ -377,6 +388,7 @@ impl MapTimer {
             log: None,
             tracker: Tracker::new(),
             sent: None,
+            save_at: None,
         };
         let name = format!("map-timer-{}", game.id());
         if let Err(err) = std::thread::Builder::new()
@@ -405,7 +417,7 @@ impl MapTimer {
 }
 
 /// `None`: the game is not open. `Some(None)`: it has no log file.
-type FindLog = Box<dyn Fn() -> Option<Option<PathBuf>> + Send>;
+type FindLog = Box<dyn FnMut() -> Option<Option<PathBuf>> + Send>;
 type SendEvent = Box<dyn Fn(&str, serde_json::Value) + Send>;
 
 struct Service {
@@ -421,6 +433,8 @@ struct Service {
     log: Option<LogTail>,
     tracker: Tracker,
     sent: Option<State>,
+    /// The history has maps that are not in its file yet.
+    save_at: Option<Instant>,
 }
 
 impl Service {
@@ -431,10 +445,15 @@ impl Service {
         }
         loop {
             let command = if self.enabled {
-                match commands.recv_timeout(POLL) {
+                let pause = if self.game_open && self.log.is_some() {
+                    POLL
+                } else {
+                    LOOK_FOR_GAME
+                };
+                match commands.recv_timeout(pause) {
                     Ok(command) => Some(command),
                     Err(RecvTimeoutError::Timeout) => None,
-                    Err(RecvTimeoutError::Disconnected) => return,
+                    Err(RecvTimeoutError::Disconnected) => return self.save_changes(),
                 }
             } else {
                 match commands.recv() {
@@ -462,6 +481,7 @@ impl Service {
                     self.save();
                 }
                 if self.enabled != enabled {
+                    self.save_changes();
                     self.enabled = enabled;
                     self.log = None;
                     self.tracker = Tracker::new();
@@ -491,11 +511,17 @@ impl Service {
             self.look_for_game();
         }
         self.read();
+        if self.save_at.is_some_and(|at| at <= now) {
+            self.save();
+        }
         self.send_state(false);
     }
 
     fn look_for_game(&mut self) {
         let found = (self.find_log)();
+        if self.game_open && found.is_none() {
+            self.save_changes();
+        }
         self.game_open = found.is_some();
         let Some(found) = found else {
             // the last lines may still come: the file stays open
@@ -506,7 +532,11 @@ impl Service {
             self.log = None;
             return;
         };
-        if self.log.as_ref().is_some_and(|log| log.path() == path) {
+        if let Some(log) = self.log.as_mut().filter(|log| log.path() == path) {
+            if log.check().is_err() {
+                // moved or deleted: look for it again
+                self.log = None;
+            }
             return;
         }
         match LogTail::open(&path, CATCH_UP) {
@@ -534,7 +564,6 @@ impl Service {
             }
         });
         if result.is_err() {
-            // moved or deleted: look for it again
             self.log = None;
         }
         let first = self.tracker.first;
@@ -546,12 +575,20 @@ impl Service {
             }
         }
         if !changed.is_empty() {
-            self.save();
+            self.save_at
+                .get_or_insert_with(|| Instant::now() + SAVE_DELAY);
             self.send_runs(false, &changed);
         }
     }
 
-    fn save(&self) {
+    fn save_changes(&mut self) {
+        if self.save_at.is_some() {
+            self.save();
+        }
+    }
+
+    fn save(&mut self) {
+        self.save_at = None;
         if let Err(err) = self.history.save(&self.path) {
             self.logger.write(&format!(
                 "error [MapTimer] The statistics were not saved: {err}"
@@ -876,6 +913,7 @@ mod tests {
             log: None,
             tracker: Tracker::new(),
             sent: None,
+            save_at: None,
         };
         (service, sent)
     }
@@ -918,6 +956,7 @@ mod tests {
         first.history.since = client_log::local_ms(2026, 12, 20, 90);
         first.save();
         first.poll();
+        first.save_changes();
         assert_eq!(saved(&dir), []);
         assert_eq!(first.tracker.current().unwrap().0.name, "Lush Isle");
         drop(first);
@@ -945,6 +984,7 @@ mod tests {
             let (mut again, sent) = service(&dir);
             again.on_command(Command::Enable(true));
             again.poll();
+            again.save_changes();
             assert_eq!(saved(&dir), expected);
             let (name, state) = sent.lock().last().cloned().unwrap();
             assert_eq!(name, EV_STATE);
