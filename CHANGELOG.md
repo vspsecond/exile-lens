@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- Long seller names also fit the window for gems, wands, staves and sceptres, and in the bulk prices
+
 ## 0.16.3 - 2026-12-20
 
 ### Fixed
