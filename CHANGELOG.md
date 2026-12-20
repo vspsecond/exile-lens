@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.18.0 - 2026-12-20
+
 ### Added
 - The map timer has three layouts (box, plain text, big time) in one to three lines: choose what each line shows, the size, background and colour of the time
 
