@@ -44,6 +44,8 @@ pub struct HostConfig {
     pub initial_delay: u64,
     /// PoE 2 only.
     pub hide_overlay_on_blur: bool,
+    /// Read the game's log file for the map timer (`map_timer.rs`).
+    pub map_timer: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

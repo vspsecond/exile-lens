@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 19 December 2026
+Last updated: 20 December 2026
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -15,6 +15,8 @@ tool, not affiliated with or endorsed by Grinding Gear Games.
 - The app **never records, stores or sends the keys you press**.
 - It reads your screen only when you press the Expedition key (Path of
   Exile 2), on your PC; nothing of it is saved or sent.
+- It reads the game's log file only when you turn on the map timer (off at
+  first). Chat in that file is skipped, and nothing of it is sent.
 - Everything stays on your PC, except the requests a price check needs,
   which go straight to the services listed below.
 
@@ -69,6 +71,24 @@ prices them with the prices it has already downloaded. The picture is
 dropped right away; neither it nor its text is saved, logged or sent
 anywhere.
 
+## The game's log file
+
+Only when you turn on the map timer (Settings, Map timer; off until you do),
+Exile Lens reads the log file that the game writes next to its program
+(`logs\Client.txt`), while the game runs. From it the app takes the areas you
+enter, the times, whether you are AFK, deaths and level ups, to show how long
+your maps take.
+
+The file also holds your chat. Those lines are skipped on the spot: they are
+not kept, logged, shown or sent, and neither are character names. The game
+writes the deaths and level ups of your party without saying which are yours,
+so they count too.
+
+The finished maps are saved on your PC only (see "What stays on your PC").
+Turning the timer off stops the reading; "Delete statistics" on the same
+page removes the saved maps. The app never changes the log file, and nothing
+in the game is done because of it.
+
 ## What stays on your PC
 
 In `%APPDATA%\com.vspsecond.exile-lens\`:
@@ -80,6 +100,9 @@ In `%APPDATA%\com.vspsecond.exile-lens\`:
 - in `poe2\config.json`, the searches you saved with the star (the newest
   50, until you remove them): the item's name, the stats you selected, the
   league, the search itself and the last prices found;
+- `poe1\map-history.json`, `poe2\map-history.json`: the statistics of the map
+  timer, if you turned it on: the last 10,000 maps with their name, level,
+  times, deaths and level ups (damaged: `map-history.broken.json`);
 - `exile-lens.log`: app events such as start-up (with the app, Windows and
   WebView2 versions), errors and which service answered. It never contains
   item text, clipboard text or key presses. Each start begins a new file and
@@ -89,8 +112,9 @@ In `%APPDATA%\com.vspsecond.exile-lens\`:
   price check (for example your sign-in on pathofexile.com or
   pathofexile2.com, if you sign in there).
 
-The app reads the game's `production_Config.ini` for your key bindings. It
-does not read or change game memory or game files.
+The app reads the game's `production_Config.ini` for your key bindings and,
+for the map timer, its log file. It does not read game memory, and it does
+not change game memory or game files.
 
 Uninstalling removes the app, and the uninstaller can delete this folder
 too. For the portable version, delete its folder and the one above.

@@ -173,6 +173,43 @@ impl GameTracker {
     }
 }
 
+/// The program a window belongs to. Asks Windows only for the path (what the
+/// Task Manager shows), with no access to the program itself.
+#[cfg(windows)]
+pub fn exe_of_window(hwnd: isize) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{CloseHandle, HWND};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    let mut pid = 0;
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    // SAFETY: plain queries; the handle is closed on every path.
+    unsafe {
+        GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid));
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let result = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        );
+        let _ = CloseHandle(process);
+        result.ok()?;
+    }
+    Some(std::ffi::OsString::from_wide(&buf[..len as usize]).into())
+}
+
+#[cfg(not(windows))]
+pub fn exe_of_window(_hwnd: isize) -> Option<std::path::PathBuf> {
+    None
+}
+
 fn sidebar_width(height: i32) -> i32 {
     // sidebar is 370px at 800x600
     let ratio = 370.0 / 600.0;

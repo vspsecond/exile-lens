@@ -8,6 +8,7 @@ use crate::control::OverlayControl;
 use crate::game_config::GameConfig;
 use crate::game_window::GameTracker;
 use crate::logger::Logger;
+use crate::map_timer::MapTimer;
 use crate::overlay::GameOverlay;
 use crate::server::{self, ServerOptions};
 use crate::shortcuts::{Shortcuts, ShortcutsDeps};
@@ -334,7 +335,7 @@ async fn start_game(
 ) -> anyhow::Result<()> {
     let logger = Logger::new();
     let data_dir = app.path().app_data_dir()?.join(game.id());
-    let store = Arc::new(ConfigStore::new(data_dir, import_sources(game)));
+    let store = Arc::new(ConfigStore::new(data_dir.clone(), import_sources(game)));
     let server = server::start(ServerOptions {
         game,
         static_dir: static_dir(&app, game),
@@ -369,6 +370,13 @@ async fn start_game(
     );
     visibility::start(server.clone(), control.clone(), input_tx.subscribe());
     let game_config = Arc::new(GameConfig::new(game, logger.clone()));
+    let map_timer = MapTimer::start(
+        game,
+        &data_dir,
+        server.clone(),
+        tracker.clone(),
+        logger.clone(),
+    );
     let shortcuts = Shortcuts::new(ShortcutsDeps {
         app: app.clone(),
         game,
@@ -416,6 +424,7 @@ async fn start_game(
                 shortcuts.update_actions(cfg.shortcuts, cfg.stash_scroll, cfg.restore_clipboard);
                 shortcuts.update_delay(cfg.initial_delay);
                 shortcuts.update_language(&cfg.language);
+                map_timer.set_enabled(cfg.map_timer);
                 game_config
                     .read_config(cfg.game_config.as_deref().unwrap_or(""))
                     .await;
@@ -434,6 +443,9 @@ async fn start_game(
                     }
                     _ => {}
                 }
+            }
+            "CLIENT->MAIN::map-timer" => {
+                map_timer.on_client(event.payload.get("action").and_then(|a| a.as_str()));
             }
             "CLIENT->MAIN::open-browser" => {
                 if let Some(url) = event.payload.get("url").and_then(|u| u.as_str()) {

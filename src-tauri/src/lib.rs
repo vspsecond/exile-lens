@@ -13,10 +13,12 @@ pub mod hardening;
 pub mod proxy;
 pub mod server;
 
-// Hotkeys, clipboard, game settings
+// Hotkeys, clipboard, game settings, map timer
+pub mod client_log;
 pub mod clipboard;
 pub mod game_config;
 pub mod keys;
+pub mod map_timer;
 pub mod shortcuts;
 
 // Windows: game window, overlay, input

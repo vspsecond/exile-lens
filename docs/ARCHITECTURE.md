@@ -52,6 +52,19 @@ rewards a page can show between the rows read clearly. A row the cursor or
 the OCR spoiled is read against only those. Esc (which the game still gets,
 so the tome closes too) or a click in the game hides these prices.
 
+The **map timer** is off until the player turns it on. Then the core reads
+the log of the running game (`logs\Client.txt` next to its program), from
+16 MB before its end on, so maps played since the app last ran are added. It
+picks the lines that name an area, AFK, a death or a level up, in English
+and Russian. Chat lines never match, as a name or a channel sign comes first. An
+area is a map, a place to rest (hideout, town) or the campaign by its id and
+level. A map entered again, or a side area entered from it, is still the
+same run: the game gives each area a seed that tells it apart. Time is counted with
+the log's own uptime column. The core sends the current run when it changes
+(`MAIN->CLIENT::map-timer`) and the finished ones (`MAIN->CLIENT::map-runs`);
+the UI counts the seconds in between and computes the statistics. Nothing
+in the app acts on the game because of the log, as GGG's rules require.
+
 ## Modules (`src-tauri/src`)
 
 | Module | Does |
@@ -67,6 +80,8 @@ so the tome closes too) or a click in the game hides these prices.
 | `screen_text.rs` | on the Expedition key only: one picture of the game window (our overlay kept out of it), read three ways at once with Windows' text recognition (PoE 2 Runeshape Tome) |
 | `area_tracker.rs` | closes the price check on Esc or when the mouse leaves it, the tome prices on Esc or a click in the game |
 | `visibility.rs` | hold Alt to hide the overlay |
+| `client_log.rs` | follows the game's `Client.txt` and picks the lines the map timer needs |
+| `map_timer.rs` | map timer: turns those lines into runs, keeps them in `map-history.json` |
 | `game_config.rs` | reads the game's `production_Config.ini` for key bindings |
 | `config_store.rs` | settings per game, first-run import from the original apps |
 | `hardening.rs` | navigation lock, external links, WebView permissions |

@@ -6,6 +6,11 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- The map timer reads the game's log file (Client.txt) only while it is on, skips the chat in it and sends nothing (see the privacy policy)
+- Map statistics (stopwatch in the overlay menu): maps per hour, average time, deaths, level ups, hideout and AFK time, per map and per day
+- Map timer: the time of your current map next to the mana globe, with today's count and average; drag it where you like. Off until you turn it on in Settings, Map timer
+
 ## 0.16.5 - 2026-12-20
 
 ### Fixed
