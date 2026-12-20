@@ -6,6 +6,17 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- Stats where less is better (mana cost, damage taken, life loss, requirements) are searched for items as good as yours or better, for example Praxis; until now the search also found worse ones
+- PoE 2: "reduced" and "slower" stats are searched with the sign the trade site uses, and rune and fractured stats that were left out are searched
+- PoE 2: short Runes of Aldur pages are read next to the cursor, not only away from it
+- PoE 2: unique flasks show their price, and the wiki and poe2db buttons open the right page for waystones, tablets, shields and gems
+- PoE 2: the rarity of items found on Russian items and Runeforged Array Buckler are read right, and one wording of Mageblood no longer stops the price check
+- PoE 1: maps, Vaal gems, Empower and similar gems, bases with two influences, tinctures, Mageblood, Ralakesh's Impatience and Grand Spectrum show their own price, and Foulborn uniques no longer show the price of the ordinary one
+- PoE 1: leaving Foulborn uniques out of a search uses the trade site's current filter
+- PoE 1: uniques on a base they had before a game change, Reefbane, Song of the Sirens, Demigod's Beacon and Russian mercenaries with Eruptor can be price checked
+- PoE 1: modifiers of two lines and the added damage of Heist gear are recognised
+
 ## 0.16.4 - 2026-12-20
 
 ### Fixed
