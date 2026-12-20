@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.17.2 - 2026-12-20
+
 ### Fixed
 - PoE 2: Mageblood is searched for exactly the Legacies it has, so a belt with Legacy of Gold twice only finds belts with Gold twice; "Duplicates" (any of them twice) is still there under Hidden
 
