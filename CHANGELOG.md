@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.17.1 - 2026-12-20
+
 ### Fixed
 - The map timer reads only the new lines of the game's log, once a second, and saves the statistics less often
 - While another program is in front, Exile Lens gets no key and no mouse movement at all, and the map timer stops drawing
