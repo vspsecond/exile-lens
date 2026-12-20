@@ -6,6 +6,19 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- PoE 2: tablet searches use the value range from the settings, so similar tablets show up instead of only equal or better ones
+- PoE 2: unidentified items are compared with other unidentified ones, also below tier 5
+- PoE 2: the ready-made stash searches work in a Russian game, and the one for burning ground uses the wording of the game (Ignited Ground)
+- PoE 2: all text and buttons follow the font size setting
+- PoE 1: the Russian unique Нечестивый сообщник (Unholy Accomplice) is recognised
+- The last English texts in the Russian window are translated, and times such as "10 sec. ago" follow the app's language
+- Long seller names end with … instead of being cut off together with the "in demand" label
+- Very low prices such as 0.04 are no longer shown as 0
+- The New Year snow lies still after about 20 seconds, so it no longer uses the processor while you play
+- The message about an overlay that keeps crashing waits until you leave the game
+- The log file also works when another program has the last one open
+
 ## 0.16.2 - 2026-12-19
 
 ### Fixed
