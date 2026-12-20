@@ -11,7 +11,7 @@ game's price check, so one app covers both games.
 - Stash search buttons and hotkeys for saved searches (PoE 2)
 - Waystone map check and quick item links to the wiki, poe2db and more (PoE 2)
 - Expedition: every reward of the Runeshape Tome page priced at once, its value right next to its row (PoE 2)
-- Map timer over the game and map statistics: time per map, maps per hour, deaths, AFK (off until you turn it on)
+- Map timer over the game, in the layout and lines you choose, and map statistics: time per map, maps per hour, deaths, AFK (off until you turn it on)
 - Stash tab scrolling with Ctrl + mouse wheel
 - Small and fast: a Rust core with the system's WebView2
 
