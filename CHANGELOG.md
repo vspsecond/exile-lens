@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.16.5 - 2026-12-20
+
 ### Fixed
 - Stats where less is better (mana cost, damage taken, life loss, requirements) are searched for items as good as yours or better, for example Praxis; until now the search also found worse ones
 - PoE 2: "reduced" and "slower" stats are searched with the sign the trade site uses, and rune and fractured stats that were left out are searched
