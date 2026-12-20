@@ -15,7 +15,7 @@ use crate::types::{Game, HostConfig};
 use crate::updater::Updater;
 use crate::{hardening, input, visibility};
 use parking_lot::Mutex;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -29,6 +29,8 @@ const PRODUCT: &str = "Exile Lens";
 /// and to stderr in debug builds.
 /// Only app events are logged: never clipboard or item text.
 struct AppLog {
+    /// `None`: no log file (UI dev mode).
+    dir: Option<PathBuf>,
     file: Mutex<Option<LogFile>>,
     start: std::time::Instant,
 }
@@ -38,34 +40,39 @@ const LOG_FILE: &str = "exile-lens.log";
 const OLD_LOG_FILE: &str = "exile-lens.old.log";
 
 struct LogFile {
-    dir: PathBuf,
     file: std::fs::File,
     written: usize,
 }
 
 impl LogFile {
-    /// Keeps the last log and starts a new one. `None` while another copy of
-    /// the app has the log open: it must not lose it to a second launch.
-    fn start(dir: PathBuf) -> Option<Self> {
+    /// Keeps the last log and starts a new one, or writes on in the last one
+    /// when it cannot be renamed (open in another program). `None` while
+    /// another copy of the app has the log open: it must not lose it to a
+    /// second launch.
+    fn start(dir: &Path) -> Option<Self> {
+        use std::io::Seek;
         let log = dir.join(LOG_FILE);
         let moved = std::fs::rename(&log, dir.join(OLD_LOG_FILE));
-        if moved.is_err_and(|err| err.kind() != std::io::ErrorKind::NotFound) {
-            return None;
-        }
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create(true).truncate(false);
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
             // others may only read it
             options.share_mode(windows::Win32::Storage::FileSystem::FILE_SHARE_READ.0);
         }
-        let file = options.open(log).ok()?;
-        Some(Self {
-            dir,
-            file,
-            written: 0,
-        })
+        let mut file = options.open(log).ok()?;
+        let mut written = 0;
+        if moved.is_err_and(|err| err.kind() != std::io::ErrorKind::NotFound) {
+            written = file.seek(std::io::SeekFrom::End(0)).ok()? as usize;
+            // full, and still there: start over
+            if written > LOG_LIMIT / 4 * 3 {
+                file.set_len(0).ok()?;
+                file.rewind().ok()?;
+                written = 0;
+            }
+        }
+        Some(Self { file, written })
     }
 
     fn write(&mut self, line: &str) {
@@ -94,11 +101,11 @@ impl log::Log for AppLog {
             eprint!("{line}");
         }
         let mut file = self.file.lock();
-        if let Some(full) = file.take_if(|f| f.written + line.len() > LOG_LIMIT) {
-            // closed before it is renamed
-            let dir = full.dir.clone();
-            drop(full);
-            *file = LogFile::start(dir);
+        // closed before it is renamed
+        drop(file.take_if(|f| f.written + line.len() > LOG_LIMIT));
+        if file.is_none() {
+            // also when it was not free before
+            *file = self.dir.as_deref().and_then(LogFile::start);
         }
         if let Some(file) = file.as_mut() {
             file.write(&line);
@@ -109,15 +116,16 @@ impl log::Log for AppLog {
 
 fn init_log() {
     // The UI dev mode must not replace the log of a normal running copy.
-    let file = std::env::var_os("APPDATA")
+    let dir = std::env::var_os("APPDATA")
         .filter(|_| !servers_only())
         .and_then(|appdata| {
             let dir = PathBuf::from(appdata).join("com.vspsecond.exile-lens");
             std::fs::create_dir_all(&dir).ok()?;
-            LogFile::start(dir)
+            Some(dir)
         });
     let logger = Box::leak(Box::new(AppLog {
-        file: Mutex::new(file),
+        file: Mutex::new(dir.as_deref().and_then(LogFile::start)),
+        dir,
         start: std::time::Instant::now(),
     }));
     let _ = log::set_logger(logger).map(|()| log::set_max_level(log::LevelFilter::Info));
