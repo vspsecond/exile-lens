@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.16.3 - 2026-12-20
+
 ### Fixed
 - PoE 2: tablet searches use the value range from the settings, so similar tablets show up instead of only equal or better ones
 - PoE 2: unidentified items are compared with other unidentified ones, also below tier 5
