@@ -6,6 +6,12 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- The settings are short and easy to scan: one line per setting, explanations behind a ? icon, rare settings under Advanced
+
+### Added
+- The map timer has eight ready-made styles, and you can change its fonts, colours, frame, text outline, opacity and alignment, show icons instead of words and colour the time by your pace
+
 ## 0.18.0 - 2026-12-20
 
 ### Added
