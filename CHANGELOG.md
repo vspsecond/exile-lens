@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.20.1 - 2026-12-21
+
 ### Fixed
 - The two price check hotkeys and the automatic search setting have clear names: "Quick, closes by itself", "Stays open" and "Load prices automatically", each with an explanation behind the ? icon
 
