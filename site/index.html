@@ -29,14 +29,18 @@
     <p class="meta">{{meta}}</p>
   </header>
   <section class="features" aria-label="{{features}}">
-    <div class="tall">
-{{tallCards}}
+    {{radios}}
+    <div class="tabs">
+      {{labels}}
     </div>
-    <div class="wide">
-{{wideCards}}
+    <div class="stage">
+      {{shows}}
     </div>
   </section>
 </main>
-<footer>{{based}}</footer>
+<footer>
+  <p><a href="{{repoUrl}}">{{source}}</a> · <a href="privacy.html">{{privacy}}</a></p>
+  <p>{{based}}</p>
+</footer>
 </body>
 </html>

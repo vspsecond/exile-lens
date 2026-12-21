@@ -84,24 +84,15 @@ const LANGS = {
   en: { path: '', other: 'ru', policy: 'PRIVACY.md' },
   ru: { path: 'ru/', other: 'en', policy: 'PRIVACY.ru.md' }
 }
-// In the order of the page; `games`: where the feature exists (none: the title says it).
-// `scene`: a picture that fills its frame.
-const TALL = [
-  { id: 'price-check-poe2', games: [] },
-  { id: 'price-check-poe1', games: [] },
-  { id: 'bulk-prices', games: [1, 2] }
-]
-const WIDE = [
-  { id: 'map-timer', games: [1, 2], scene: true },
-  { id: 'settings-timer', games: [1, 2] },
-  { id: 'map-stats', games: [1, 2] },
-  { id: 'tome-prices', games: [2], scene: true },
-  { id: 'map-check', games: [2] },
-  { id: 'saved-searches', games: [2] },
-  { id: 'stash-searches', games: [2] },
-  { id: 'item-links', games: [2] },
-  { id: 'settings-chat', games: [1, 2] },
-  { id: 'settings', games: [1, 2] }
+// One at a time, picked with the buttons over the picture. `poe2`: only in that game.
+const FEATURES = [
+  { id: 'price-check', pictures: ['price-check-poe2', 'price-check-poe1'] },
+  { id: 'bulk-prices' },
+  { id: 'map-timer' },
+  { id: 'map-stats' },
+  { id: 'tome-prices', poe2: true },
+  { id: 'map-check', poe2: true },
+  { id: 'saved-searches', poe2: true }
 ]
 
 // The first visit with a Russian browser goes to the Russian page; from then
@@ -136,25 +127,27 @@ function webpSize (data) {
   throw new Error('not a WebP file')
 }
 
-async function card ({ id, games, scene }, lang, t, rootPath) {
-  const file = `screenshots/${id}.${lang}.webp`
-  const [width, height] = webpSize(await readFile(join(root, 'site', file)))
-  const tags = games.map((n) => `<span>PoE ${n}</span>`).join('')
-  return `      <article>
-        <a href="${rootPath}${file}" title="${esc(t('enlarge'))}"><img${scene ? ' class="scene"' : ''} src="${rootPath}${file}" width="${width}" height="${height}" loading="lazy" alt="${esc(t(`${id}.alt`))}"></a>
-        <h2>${esc(t(`${id}.title`))} ${tags}</h2>
-        <p>${esc(t(`${id}.text`))}</p>
-      </article>`
+/** The radio button (it works without JavaScript), its label and the pictures of a feature. */
+async function feature ({ id, poe2, pictures = [id] }, i, lang, t, rootPath) {
+  const images = await Promise.all(pictures.map(async (name) => {
+    const file = `screenshots/${name}.${lang}.webp`
+    const [width, height] = webpSize(await readFile(join(root, 'site', file)))
+    return `<a href="${rootPath}${file}"><img src="${rootPath}${file}" width="${width}" height="${height}"${i ? ' loading="lazy"' : ''} alt="${esc(t(`${name}.alt`))}"></a>`
+  }))
+  return {
+    radio: `<input type="radio" name="feature" id="${id}"${i ? '' : ' checked'}>`,
+    label: `<label for="${id}">${esc(t(`${id}.title`))}${poe2 ? ' <small>PoE 2</small>' : ''}</label>`,
+    show: `<div class="show">${images.join('')}</div>`
+  }
 }
 
 function download (t, lang) {
   const link = (href, key) => `<a href="${esc(href)}">${esc(t(key))}</a>`
-  const links = [link(repoUrl, 'source'), link('privacy.html', 'privacy')]
   const notes = link(rel?.html_url ?? releasesUrl, 'notes')
   if (!rel || (!setup && !zip)) {
     return {
       downloads: `<div class="buttons"><a class="btn btn-primary" href="${releasesUrl}">${esc(t('releases'))}</a></div>`,
-      meta: [esc(t('system')), ...links].join(' · ')
+      meta: esc(t('system'))
     }
   }
   const button = (a, cls, key) => a
@@ -162,7 +155,7 @@ function download (t, lang) {
     : ''
   return {
     downloads: `<div class="buttons">${button(setup, 'btn-primary', 'installer')}${button(zip, 'btn-secondary', 'portable')}</div>`,
-    meta: [`v${esc(rel.tag_name.replace(/^v/, ''))}`, esc(t('system')), notes, ...links].join(' · ')
+    meta: [`v${esc(rel.tag_name.replace(/^v/, ''))}`, esc(t('system')), notes].join(' · ')
   }
 }
 
@@ -180,7 +173,7 @@ for (const [lang, { path, other, policy }] of Object.entries(LANGS)) {
   const text = await texts(lang)
   const { t } = text
   const rootPath = path && '../'
-  const cards = (list) => Promise.all(list.map((feature) => card(feature, lang, t, rootPath)))
+  const features = await Promise.all(FEATURES.map((one, i) => feature(one, i, lang, t, rootPath)))
   const credit = { apt: ['https://github.com/SnosMe/awakened-poe-trade', 'Awakened PoE Trade'], ee2: ['https://github.com/Kvan7/Exiled-Exchange-2', 'Exiled Exchange 2'] }
   const page = {
     root: rootPath,
@@ -196,8 +189,10 @@ for (const [lang, { path, other, policy }] of Object.entries(LANGS)) {
     ...download(t, lang),
     redirect: lang === 'en' ? REDIRECT : '',
     based: esc(t('based')).replace(/\{(\w+)\}/g, (m, key) => `<a href="${credit[key][0]}">${credit[key][1]}</a>`),
-    tallCards: (await cards(TALL)).join('\n'),
-    wideCards: (await cards(WIDE)).join('\n')
+    repoUrl,
+    radios: features.map((f) => f.radio).join('\n    '),
+    labels: features.map((f) => f.label).join('\n      '),
+    shows: features.map((f) => f.show).join('\n      ')
   }, text))
   await writeFile(join(out, path, 'privacy.html'), await render('privacy.html', {
     ...page,
