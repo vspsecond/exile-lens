@@ -1,20 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy Policy · Exile Lens</title>
-<meta name="description" content="Exile Lens collects no personal data and never records the keys you press.">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<title>{{policyTitle}} · Exile Lens</title>
+<meta name="description" content="{{policyDescription}}">
+<link rel="canonical" href="{{selfUrl}}privacy.html">
+<link rel="alternate" hreflang="en" href="{{pageUrl}}privacy.html">
+<link rel="alternate" hreflang="ru" href="{{pageUrl}}ru/privacy.html">
+<link rel="icon" href="{{root}}icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}style.css">
+<script>{{remember}}</script>
 </head>
 <body class="doc">
+<nav class="top"><a class="back" href="./">← Exile Lens</a><a href="{{otherUrl}}privacy.html" hreflang="{{otherLang}}" lang="{{otherLang}}" data-lang="{{otherLang}}">{{switch}}</a></nav>
 <main>
-  <a class="back" href="./">← Exile Lens</a>
   {{policy}}
 </main>
 <footer>
-  <a href="{{repoUrl}}/blob/main/PRIVACY.md">Source of this policy</a> · Not affiliated with Grinding Gear Games
+  <a href="{{repoUrl}}/blob/main/{{policyFile}}">{{policySource}}</a> · {{notAffiliated}}
 </footer>
 </body>
 </html>

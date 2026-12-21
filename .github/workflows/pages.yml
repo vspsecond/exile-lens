@@ -1,5 +1,6 @@
-# The download page (https://vspsecond.github.io/exile-lens/): site/index.html
-# filled with the latest release by site/build.mjs, deployed to GitHub Pages.
+# The download page (https://vspsecond.github.io/exile-lens/, Russian under
+# /ru/): site/index.html filled with the texts of site/texts/ and the latest
+# release by site/build.mjs, deployed to GitHub Pages.
 # Rebuilt after every Release run (so a new version shows up by itself), when
 # the page itself changes on main, or by hand.
 name: Download page
@@ -11,7 +12,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['site/**', 'PRIVACY.md', 'src-tauri/icons/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'PRIVACY.md', 'PRIVACY.ru.md', 'src-tauri/icons/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 20 December 2026
+Last updated: 21 December 2026 · [Русский](PRIVACY.ru.md)
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -162,7 +162,8 @@ signed with our key. GitHub sees the request like any download.
 
 https://vspsecond.github.io/exile-lens/ is a static page hosted by GitHub
 Pages. We add no analytics or cookies; GitHub may log visits as described in
-its own privacy statement.
+its own privacy statement. If you switch the language there, your browser
+remembers it (local storage); nobody else sees it.
 
 ## Changes to this policy
 

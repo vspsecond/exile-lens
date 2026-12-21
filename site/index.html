@@ -1,33 +1,42 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Exile Lens</title>
-<meta name="description" content="Price check overlay for Path of Exile 1 and 2.">
+<meta name="description" content="{{description}}">
 <meta property="og:title" content="Exile Lens">
-<meta property="og:description" content="Price check overlay for Path of Exile 1 and 2.">
+<meta property="og:description" content="{{description}}">
 <meta property="og:image" content="{{pageUrl}}icon.png">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<meta property="og:url" content="{{selfUrl}}">
+<meta property="og:locale" content="{{locale}}">
+<link rel="canonical" href="{{selfUrl}}">
+<link rel="alternate" hreflang="en" href="{{pageUrl}}">
+<link rel="alternate" hreflang="ru" href="{{pageUrl}}ru/">
+<link rel="alternate" hreflang="x-default" href="{{pageUrl}}">
+<link rel="icon" href="{{root}}icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}style.css">
+<script>{{redirect}}{{remember}}</script>
 </head>
 <body class="home">
+<nav class="top"><a href="{{otherUrl}}" hreflang="{{otherLang}}" lang="{{otherLang}}" data-lang="{{otherLang}}">{{switch}}</a></nav>
 <main>
-  <img src="icon.svg" alt="" width="104" height="104">
-  <h1>Exile Lens</h1>
-  <p class="tagline">Price check overlay for Path of Exile 1 and 2</p>
-  {{downloads}}
-  <p class="meta">{{meta}}</p>
-  <section class="shots" aria-label="Screenshots">
-    <img class="shot-tall" src="screenshots/price-check.png" width="922" height="1922" loading="lazy" alt="Price check of a rare ring: stat filters with pseudo totals, the poe.ninja base price and live trade listings">
-    <div class="shot-col">
-      <img src="screenshots/settings-hotkeys.png" width="1602" height="1216" loading="lazy" alt="Settings, Hotkeys: price check, overlay and stash tab scrolling keys">
-      <img src="screenshots/settings-chat.png" width="1602" height="1216" loading="lazy" alt="Settings, Chat: chat commands such as /hideout with their hotkeys">
+  <header>
+    <img src="{{root}}icon.svg" alt="" width="104" height="104">
+    <h1>Exile Lens</h1>
+    <p class="tagline">{{tagline}}</p>
+    {{downloads}}
+    <p class="meta">{{meta}}</p>
+  </header>
+  <section class="features" aria-label="{{features}}">
+    <div class="tall">
+{{tallCards}}
+    </div>
+    <div class="wide">
+{{wideCards}}
     </div>
   </section>
 </main>
-<footer>
-  Based on <a href="https://github.com/SnosMe/awakened-poe-trade">Awakened PoE Trade</a> and <a href="https://github.com/Kvan7/Exiled-Exchange-2">Exiled Exchange 2</a> · MIT · Not affiliated with Grinding Gear Games
-</footer>
+<footer>{{based}}</footer>
 </body>
 </html>

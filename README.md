@@ -1,5 +1,7 @@
 # Exile Lens
 
+English · [Русский](README.ru.md)
+
 A price check overlay for Path of Exile 1 and Path of Exile 2 on Windows.
 Hover an item, press the hotkey, and see trade listings and poe.ninja prices
 right next to it. Exile Lens detects which game is in front and shows that
@@ -17,13 +19,15 @@ game's price check, so one app covers both games.
 
 <table>
 <tr>
-<td rowspan="2"><img src="site/screenshots/price-check.png" width="300" alt="Price check of a rare ring: stat filters with pseudo totals, the poe.ninja base price and live trade listings"></td>
-<td><img src="site/screenshots/settings-hotkeys.png" width="440" alt="Settings, Hotkeys: price check, overlay and stash tab scrolling keys"></td>
+<td rowspan="2"><img src="site/screenshots/price-check-poe2.en.webp" width="320" alt="Price check of a rare bow: damage per second filters, the typical asking price and trade listings"></td>
+<td><img src="site/screenshots/map-timer.en.webp" width="440" alt="The map timer over the game in three looks: a box, a big time and plain text"></td>
 </tr>
 <tr>
-<td><img src="site/screenshots/settings-chat.png" width="440" alt="Settings, Chat: chat commands such as /hideout with their hotkeys"></td>
+<td><img src="site/screenshots/map-stats.en.webp" width="440" alt="Map statistics: maps per hour, average time, deaths, and a table of the maps played"></td>
 </tr>
 </table>
+
+More pictures: [vspsecond.github.io/exile-lens](https://vspsecond.github.io/exile-lens/).
 
 Not affiliated with or endorsed by Grinding Gear Games.
 
