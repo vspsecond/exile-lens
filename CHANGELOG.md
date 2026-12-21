@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.19.0 - 2026-12-21
+
 ### Changed
 - The settings are short and easy to scan: one line per setting, explanations behind a ? icon, rare settings under Advanced
 
