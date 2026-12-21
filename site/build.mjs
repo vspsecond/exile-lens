@@ -18,7 +18,7 @@ const repoUrl = `https://github.com/${repo}`
 const pageUrl = `https://${owner.toLowerCase()}.github.io/${name}/`
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`
+const mb = (bytes, lang) => (bytes / 1048576).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + (lang === 'ru' ? ' МБ' : ' MB')
 
 // The links between the policy and its translation, on the page.
 const POLICY_PAGES = { 'PRIVACY.md': '../privacy.html', 'PRIVACY.ru.md': 'ru/privacy.html' }
@@ -147,7 +147,7 @@ async function card ({ id, games, scene }, lang, t, rootPath) {
       </article>`
 }
 
-function download (t) {
+function download (t, lang) {
   const link = (href, key) => `<a href="${esc(href)}">${esc(t(key))}</a>`
   const links = [link(repoUrl, 'source'), link('privacy.html', 'privacy')]
   const notes = link(rel?.html_url ?? releasesUrl, 'notes')
@@ -158,7 +158,7 @@ function download (t) {
     }
   }
   const button = (a, cls, key) => a
-    ? `<a class="btn ${cls}" href="${esc(a.browser_download_url)}"${a.digest ? ` title="${esc(a.digest.replace(':', ' '))}"` : ''}>${esc(t(key))}<small>.${esc(a.name.split('.').pop())} · ${mb(a.size)}</small></a>`
+    ? `<a class="btn ${cls}" href="${esc(a.browser_download_url)}"${a.digest ? ` title="${esc(a.digest.replace(':', ' '))}"` : ''}>${esc(t(key))}<small>.${esc(a.name.split('.').pop())} · ${mb(a.size, lang)}</small></a>`
     : ''
   return {
     downloads: `<div class="buttons">${button(setup, 'btn-primary', 'installer')}${button(zip, 'btn-secondary', 'portable')}</div>`,
@@ -193,7 +193,7 @@ for (const [lang, { path, other, policy }] of Object.entries(LANGS)) {
   await mkdir(join(out, path), { recursive: true })
   await writeFile(join(out, path, 'index.html'), await render('index.html', {
     ...page,
-    ...download(t),
+    ...download(t, lang),
     redirect: lang === 'en' ? REDIRECT : '',
     based: esc(t('based')).replace(/\{(\w+)\}/g, (m, key) => `<a href="${credit[key][0]}">${credit[key][1]}</a>`),
     tallCards: (await cards(TALL)).join('\n'),

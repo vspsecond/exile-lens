@@ -13,14 +13,14 @@ game's price check, so one app covers both games.
 - Stash search buttons and hotkeys for saved searches (PoE 2)
 - Waystone map check and quick item links to the wiki, poe2db and more (PoE 2)
 - Expedition: every reward of the Runeshape Tome page priced at once, its value right next to its row (PoE 2)
-- Map timer over the game, in the layout and lines you choose, and map statistics: time per map, maps per hour, deaths, AFK (off until you turn it on)
+- Map timer over the game, in the style, colours and lines you choose, and map statistics: time per map, maps per hour, deaths, AFK (off until you turn it on)
 - Stash tab scrolling with Ctrl + mouse wheel
 - Small and fast: a Rust core with the system's WebView2
 
 <table>
 <tr>
 <td rowspan="2"><img src="site/screenshots/price-check-poe2.en.webp" width="320" alt="Price check of a rare bow: damage per second filters, the typical asking price and trade listings"></td>
-<td><img src="site/screenshots/map-timer.en.webp" width="440" alt="The map timer over the game in three looks: a box, a big time and plain text"></td>
+<td><img src="site/screenshots/map-timer.en.webp" width="440" alt="The map timer over the game in six styles: a box, a big time, a framed one, coloured by pace and more"></td>
 </tr>
 <tr>
 <td><img src="site/screenshots/map-stats.en.webp" width="440" alt="Map statistics: maps per hour, average time, deaths, and a table of the maps played"></td>
