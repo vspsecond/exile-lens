@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.20.0 - 2026-12-21
+
 ### Changed
 - Map statistics are deleted in the statistics window, no longer in the settings
 - The map timer settings are short: turn through the styles with two arrows, the rest is in two closed lists
