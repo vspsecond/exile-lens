@@ -90,9 +90,9 @@ writes the deaths and level ups of your party without saying which are yours,
 so they count too.
 
 The finished maps are saved on your PC only (see "What stays on your PC").
-Turning the timer off stops the reading; "Delete statistics" on the same
-page removes the saved maps. The app never changes the log file, and nothing
-in the game is done because of it.
+Turning the timer off stops the reading; "Delete" in the Settings tab of the
+map statistics window removes the saved maps. The app never changes the log
+file, and nothing in the game is done because of it.
 
 ## What stays on your PC
 

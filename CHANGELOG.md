@@ -6,6 +6,13 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- Map statistics are deleted in the statistics window, no longer in the settings
+- The map timer settings are short: turn through the styles with two arrows, the rest is in two closed lists
+
+### Fixed
+- The icons next to the prices in PoE 1 stand in one even column and no longer run into the item level
+
 ## 0.19.0 - 2026-12-21
 
 ### Changed
