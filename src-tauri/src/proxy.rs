@@ -42,7 +42,6 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
             "pathofexile.tw",
             "poe.kakaogames.com",
             "poe.ninja",
-            "www.poeprices.info",
         ],
         Game::Poe2 => &[
             "www.pathofexile.com",
@@ -56,7 +55,6 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
             "fr.pathofexile.com",
             "th.pathofexile.com",
             "poe.ninja",
-            "www.poeprices.info",
             // TODO(remove-ee2-api): upstream dev's price cache; remove once poe.ninja has a
             // combined PoE2 endpoint (see frontends/poe2/renderer/src/web/background/Prices.ts)
             "api.exiledexchange2.dev",

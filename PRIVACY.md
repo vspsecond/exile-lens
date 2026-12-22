@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 21 December 2026 · [Русский](PRIVACY.ru.md)
+Last updated: 22 December 2026 · [Русский](PRIVACY.ru.md)
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -135,14 +135,19 @@ see your IP address, and their own privacy policies apply.
 | pathofexile.com (Grinding Gear Games) | price check, saved search you check again, league list, PoE 1 trade window | the search built from the item you check |
 | pathofexile2.com (Grinding Gear Games) | PoE 2 trade window | the search built from the item you check |
 | poe.ninja | on start and while running | requests for current prices |
-| poeprices.info | price prediction for rare items (PoE 1 and 2) | the item text of that item |
 | api.exiledexchange2.dev | PoE 2 prices | requests for current prices |
 | web.poecdn.com (game image server) | showing items | requests for item icons |
-| github.com | update check, every few hours | a request for the latest version file |
+| github.com and its download servers (githubusercontent.com) | update check, every few hours; downloading an update | a request for the latest version file or the installer |
 
-If you choose the Taiwan or Korea realm in the settings, these requests go
-to that realm's site instead (pathofexile.tw, or poe.kakaogames.com and, for
-the PoE 2 trade window, poe2.kakaogames.com).
+If the app runs in another language, requests to pathofexile.com go to that
+language's site of Grinding Gear Games instead (ru.pathofexile.com; in PoE 2
+also jp, de, es, br, fr or th.pathofexile.com). If you choose the Taiwan or
+Korea realm in the settings, they go to that realm's site (pathofexile.tw, or
+poe.kakaogames.com and, for the PoE 2 trade window, poe2.kakaogames.com).
+
+The app shows its windows with Microsoft Edge WebView2, which is part of
+Windows 11. If your PC does not have it, the installer downloads it from
+Microsoft.
 
 Cookies that these services set are kept in memory for the running app and
 are not shared with any other service.

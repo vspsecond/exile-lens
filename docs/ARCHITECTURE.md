@@ -15,7 +15,7 @@ Path of Exile window ── hooks, hotkeys, clipboard ──▶ Rust core (src-t
                                                       ▼
                             WebView2 overlay ◀── Vue UI (frontends/poe1 or poe2)
                                                       │
-                          /proxy ──▶ pathofexile.com trade API, poe.ninja, poeprices.info,
+                          /proxy ──▶ pathofexile.com trade API, poe.ninja,
                                      api.exiledexchange2.dev (PoE 2)
 ```
 
@@ -127,8 +127,10 @@ in the app acts on the game because of the log, as GGG's rules require.
 
 ## Security
 
-- The servers listen on 127.0.0.1 only and accept a request only if its
-  Host, Origin and Sec-Fetch-Site show it comes from the app's own page.
+- The servers listen on 127.0.0.1 only and refuse every request whose
+  Host, Origin or Sec-Fetch-Site shows that it comes from another page.
+  Origin and Sec-Fetch-Site are sent by browsers, so a request without them
+  (another program on the PC) is not refused.
 - UI pages get a strict Content-Security-Policy: only their own scripts, and
   network access only to the local server.
 - Pages have no access to Tauri APIs; navigation stays on the local page,
