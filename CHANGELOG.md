@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.21.0 - 2026-12-22
+
 ### Added
 - PoE 1: load more trade listings, ten at a time, under the list
 
