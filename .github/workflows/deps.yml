@@ -2,7 +2,8 @@
 # Dependabot, whose commits would not be vspsecond's):
 # - update: Rust crates (cargo update), only when clippy and tests pass;
 # - actions: the commit-hash pins of GitHub Actions, within their major
-#   version (scripts/update-action-pins.sh). CI then runs on the push.
+#   version (scripts/update-action-pins.sh). CI then runs on the push;
+# - npm-audit: fails when a package of the two UIs has a known vulnerability.
 name: Update dependencies
 
 on:
@@ -85,3 +86,19 @@ jobs:
           git pull -q --rebase origin main
           # Changing workflow files needs BOT_TOKEN (Workflows permission).
           git push "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+
+  npm-audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [poe1, poe2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          submodules: true
+          persist-credentials: false
+      # the lock file is enough, nothing is installed
+      - run: npm audit --package-lock-only --audit-level=moderate
+        working-directory: frontends/${{ matrix.game }}/renderer
