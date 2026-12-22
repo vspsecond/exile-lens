@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem / Проблема безопасности
+    url: https://github.com/vspsecond/exile-lens/security/advisories/new
+    about: Please report it privately. / Пожалуйста, сообщите о ней в личном отчёте.

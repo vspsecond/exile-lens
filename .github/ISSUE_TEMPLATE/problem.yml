@@ -1,0 +1,61 @@
+name: Problem / Проблема
+description: Something does not work, or an item gets a wrong search. / Что-то не работает или предмет ищется неправильно.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or Russian. This page is public: leave out account names and other personal data.
+
+        Пишите по-русски или по-английски. Эта страница видна всем: не указывайте имя учётной записи и другие личные данные.
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game / Игра
+      options:
+        - Path of Exile 2
+        - Path of Exile 1
+        - Both / Обе
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Game language / Язык игры
+      options:
+        - English
+        - Русский
+        - Other / Другой
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Exile Lens version / Версия Exile Lens
+      description: Settings → About. / Настройки → О программе.
+      placeholder: 0.21.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect? / Что происходит и чего вы ожидали?
+      description: A screenshot helps. / Поможет снимок экрана.
+    validations:
+      required: true
+  - type: textarea
+    id: item
+    attributes:
+      label: Item text / Текст предмета
+      description: |
+        For a problem with an item: point at it in the game, press Ctrl+Alt+C and paste here.
+        Если дело в предмете: наведите на него курсор в игре, нажмите Ctrl+Alt+C и вставьте сюда.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / Журнал
+      description: |
+        For a crash, or a window that does not open: the last lines of `%APPDATA%\com.vspsecond.exile-lens\exile-lens.log`.
+        При сбое, или если окно не открывается: последние строки `%APPDATA%\com.vspsecond.exile-lens\exile-lens.log`.
+      render: text

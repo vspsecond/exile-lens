@@ -9,6 +9,8 @@
   "releases": "Releases",
   "system": "Windows 10/11",
   "notes": "Release notes",
+  "unsigned": "The installer is not signed, so Windows may warn: More info → Run anyway",
+  "problem": "Report a problem",
   "source": "Source code",
   "privacy": "Privacy",
   "features": "Features",

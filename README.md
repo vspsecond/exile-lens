@@ -57,6 +57,12 @@ gh attestation verify "Exile.Lens_<version>_x64-setup.exe" -R vspsecond/exile-le
 No accounts, analytics or tracking, and key presses are never recorded or
 sent. See the [Privacy Policy](PRIVACY.md).
 
+## Report a problem
+
+Something does not work, or an item gets a wrong search?
+[Open an issue](https://github.com/vspsecond/exile-lens/issues/new/choose),
+in English or Russian. For an item, add its text (Ctrl+Alt+C in the game).
+
 ## Building from source
 
 Requirements: Windows 10/11, [Rust](https://rustup.rs) (stable),

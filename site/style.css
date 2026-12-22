@@ -38,6 +38,7 @@ a:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(226, 184, 102, 0.6);
 .btn-secondary { background: var(--el-bg-raised); color: var(--el-text); }
 .btn-secondary:hover { border-color: var(--el-border-strong); }
 .meta { margin: 16px 0 0; color: var(--el-text-3); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.hint { margin: 4px 0 0; color: var(--el-text-3); font-size: 12.5px; }
 .features { margin-top: 48px; }
 .features > input { position: absolute; opacity: 0; pointer-events: none; }
 .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
