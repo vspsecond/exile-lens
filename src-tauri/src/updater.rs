@@ -142,7 +142,8 @@ impl Updater {
         let _ = self.item.set_enabled(false);
         let _ = self.item.set_text("Downloading update...");
         // On success the installer starts and this process exits.
-        let result = update.download_and_install(|_, _| {}, || {}).await;
+        let save = || crate::app::save_before_exit(&self.app);
+        let result = update.download_and_install(|_, _| {}, save).await;
         self.busy.store(false, Ordering::SeqCst);
         let _ = self.item.set_enabled(true);
         self.show_pending(Some(&update.version));

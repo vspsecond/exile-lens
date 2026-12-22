@@ -177,6 +177,18 @@ fn local_time() -> String {
     }
 }
 
+/// The map timers of both games, to save them when the app ends.
+#[derive(Default)]
+struct MapTimers(Mutex<Vec<Arc<MapTimer>>>);
+
+pub(crate) fn save_before_exit(app: &AppHandle) {
+    if let Some(timers) = app.try_state::<MapTimers>() {
+        for timer in timers.0.lock().iter() {
+            timer.flush();
+        }
+    }
+}
+
 pub fn run() {
     ignore_webview_env();
     init_log();
@@ -202,7 +214,10 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("failed to start Exile Lens")
-        .run(|_app, event| {
+        .run(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                save_before_exit(app);
+            }
             // Tray app: closing windows must not quit; only Quit (exit code) does.
             if let RunEvent::ExitRequested { api, code, .. } = event {
                 if code.is_none() {
@@ -307,6 +322,7 @@ fn setup(app: &AppHandle) -> anyhow::Result<()> {
         overlay_key: Mutex::new("Shift + Space".into()),
     });
     app.manage(tray_state.clone());
+    app.manage(MapTimers::default());
     let updater = build_tray(app, tray_state.clone())?;
     updater.start();
 
@@ -392,13 +408,14 @@ async fn start_game(
     );
     visibility::start(server.clone(), control.clone(), input_tx.subscribe());
     let game_config = Arc::new(GameConfig::new(game, logger.clone()));
-    let map_timer = MapTimer::start(
+    let map_timer = Arc::new(MapTimer::start(
         game,
         &data_dir,
         server.clone(),
         tracker.clone(),
         logger.clone(),
-    );
+    ));
+    app.state::<MapTimers>().0.lock().push(map_timer.clone());
     let shortcuts = Shortcuts::new(ShortcutsDeps {
         app: app.clone(),
         game,

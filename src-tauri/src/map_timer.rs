@@ -15,6 +15,7 @@ use crate::server::ServerHandle;
 use crate::types::{Game, IpcEvent, Target};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -33,6 +34,8 @@ const LOOK_FOR_GAME: Duration = Duration::from_secs(5);
 /// New maps are written to the history file this much later, all at once. What
 /// is lost when the app ends before is read from the log again.
 const SAVE_DELAY: Duration = Duration::from_secs(120);
+/// How long quitting waits for the last maps to be written.
+const QUIT_WAIT: Duration = Duration::from_secs(2);
 /// How much of the log is read at the start, to catch up on the maps played
 /// since the app last ran and to know the current one.
 const CATCH_UP: u64 = 16 * 1024 * 1024;
@@ -309,15 +312,20 @@ impl History {
         }
     }
 
-    fn load(path: &Path) -> Result<Self, String> {
+    /// `Ok(None)`: the file is damaged and was moved away.
+    fn load(path: &Path) -> std::io::Result<Option<Self>> {
         match std::fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|err| {
-                // keep what may be saved by hand
-                let _ = std::fs::rename(path, path.with_extension("broken.json"));
-                format!("the statistics are damaged: {err}")
-            }),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(format!("the statistics could not be read: {err}")),
+            Ok(bytes) => match serde_json::from_slice(&bytes) {
+                Ok(history) => Ok(Some(history)),
+                Err(_) => {
+                    // keep what may be saved by hand; when it cannot be moved
+                    // it must not be written over either
+                    std::fs::rename(path, path.with_extension("broken.json"))?;
+                    Ok(None)
+                }
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Some(Self::default())),
+            Err(err) => Err(err),
         }
     }
 
@@ -326,7 +334,11 @@ impl History {
             std::fs::create_dir_all(dir)?;
         }
         let partial = path.with_extension("json.new");
-        std::fs::write(&partial, serde_json::to_vec(self)?)?;
+        let mut file = std::fs::File::create(&partial)?;
+        file.write_all(&serde_json::to_vec(self)?)?;
+        // on the disk before it takes the place of the old one
+        file.sync_all()?;
+        drop(file);
         std::fs::rename(&partial, path)
     }
 }
@@ -345,6 +357,8 @@ enum Command {
     Enable(bool),
     Get,
     Clear,
+    /// The app ends: write what is not in the file yet, then answer.
+    Flush(Sender<()>),
 }
 
 /// Handle to the thread that reads the log. It sleeps while the timer is off.
@@ -381,6 +395,7 @@ impl MapTimer {
             logger,
             path,
             history: History::default(),
+            loaded: false,
             enabled: false,
             look_at: Instant::now(),
             game_open: false,
@@ -414,6 +429,15 @@ impl MapTimer {
         };
         let _ = self.commands.send(command);
     }
+
+    /// Writes the maps that are not in the history file yet. The app ends
+    /// after this, so it waits for the thread, but not for long.
+    pub fn flush(&self) {
+        let (done, wait) = mpsc::channel();
+        if self.commands.send(Command::Flush(done)).is_ok() {
+            let _ = wait.recv_timeout(QUIT_WAIT);
+        }
+    }
 }
 
 /// `None`: the game is not open. `Some(None)`: it has no log file.
@@ -426,6 +450,9 @@ struct Service {
     logger: Arc<Logger>,
     path: PathBuf,
     history: History,
+    /// The history file was read, or there is none. Until then `history` lacks
+    /// the maps in it, so it must not be written over the file.
+    loaded: bool,
     enabled: bool,
     look_at: Instant,
     game_open: bool,
@@ -439,10 +466,7 @@ struct Service {
 
 impl Service {
     fn run(mut self, commands: &Receiver<Command>) {
-        match History::load(&self.path) {
-            Ok(history) => self.history = history,
-            Err(err) => self.logger.write(&format!("error [MapTimer] {err}")),
-        }
+        self.load();
         loop {
             let command = if self.enabled {
                 let pause = if self.game_open && self.log.is_some() {
@@ -470,9 +494,45 @@ impl Service {
         }
     }
 
+    /// Reads the history file, once. When another program keeps it locked it is
+    /// tried again before every save; the maps found meanwhile are added.
+    fn load(&mut self) {
+        if self.loaded {
+            return;
+        }
+        match History::load(&self.path) {
+            Ok(Some(mut saved)) => {
+                for run in &self.history.runs {
+                    saved.upsert(run, false);
+                }
+                if self.history.enabled && !saved.enabled {
+                    saved.enabled = true;
+                    saved.since = self.history.since;
+                }
+                self.history = saved;
+                self.loaded = true;
+            }
+            // damaged, and kept as a copy: start a new one
+            Ok(None) => {
+                self.logger.write(
+                    "error [MapTimer] The statistics are damaged: kept as map-history.broken.json",
+                );
+                self.loaded = true;
+            }
+            Err(err) => self.logger.write(&format!(
+                "error [MapTimer] The statistics could not be read: {err}"
+            )),
+        }
+    }
+
     fn on_command(&mut self, command: Command) {
         match command {
+            Command::Flush(done) => {
+                self.save_changes();
+                let _ = done.send(());
+            }
             Command::Enable(enabled) => {
+                self.load();
                 if self.history.enabled != enabled {
                     self.history.enabled = enabled;
                     if enabled {
@@ -496,6 +556,8 @@ impl Service {
                 self.send_state(true);
             }
             Command::Clear => {
+                // also the ones in a file that could not be read
+                self.loaded = true;
                 self.history.runs.clear();
                 self.history.since = local_now();
                 self.save();
@@ -588,8 +650,20 @@ impl Service {
     }
 
     fn save(&mut self) {
+        let was_loaded = self.loaded;
+        self.load();
+        if self.loaded && !was_loaded {
+            // the overlay has only the maps found since the start
+            self.send_runs(true, &self.history.runs);
+        }
+        let saved = if self.loaded {
+            self.history.save(&self.path)
+        } else {
+            Err(std::io::ErrorKind::WouldBlock.into())
+        };
         self.save_at = None;
-        if let Err(err) = self.history.save(&self.path) {
+        if let Err(err) = saved {
+            self.save_at = Some(Instant::now() + SAVE_DELAY);
             self.logger.write(&format!(
                 "error [MapTimer] The statistics were not saved: {err}"
             ));
@@ -904,7 +978,8 @@ mod tests {
             find_log: Box::new(move || Some(log.is_file().then(|| log.clone()))),
             send: Box::new(move |name, payload| out.lock().push((name.to_string(), payload))),
             logger: Logger::new(),
-            history: History::load(&path).unwrap(),
+            history: History::default(),
+            loaded: false,
             path,
             enabled: false,
             look_at: Instant::now(),
@@ -926,7 +1001,7 @@ mod tests {
     }
 
     fn saved(dir: &Path) -> Vec<(String, u64)> {
-        let history = History::load(&dir.join(HISTORY_FILE)).unwrap();
+        let history = History::load(&dir.join(HISTORY_FILE)).unwrap().unwrap();
         history
             .runs
             .into_iter()
@@ -1008,6 +1083,111 @@ mod tests {
         assert!(history.upsert(&run(400, 450), false));
         assert!(history.upsert(&run(100, 600), false));
         assert_eq!(history.runs, [run(100, 600), run(400, 450)]);
+    }
+
+    /// A log with one finished map.
+    fn one_map(dir: &Path) {
+        let lines = [
+            (0, "open"),
+            (1, FLOTSAM),
+            (1, "[SCENE] Set Source [Flotsam]"),
+            (61, HIDEOUT),
+            (62, "x"),
+        ];
+        std::fs::write(dir.join("Client.txt"), log(&lines)).unwrap();
+    }
+
+    fn old_map() -> History {
+        History {
+            enabled: true,
+            since: 0,
+            runs: vec![Run {
+                start: 1000,
+                end: 6000,
+                name: "Mesa".into(),
+                ms: 5000,
+                ..Run::default()
+            }],
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_locked_history_is_not_written_over() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = temp_dir("map-locked");
+        one_map(&dir);
+        let path = dir.join(HISTORY_FILE);
+        old_map().save(&path).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let (mut service, sent) = service(&dir);
+        service.on_command(Command::Enable(true));
+        service.history.since = 0;
+        service.poll();
+        service.save();
+        assert!(!service.loaded);
+        assert!(service.save_at.is_some(), "it is tried again");
+        drop(lock);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+
+        // free again: the old map and the new one, also in the overlay
+        service.save();
+        let names = |runs: &[(String, u64)]| -> Vec<String> {
+            runs.iter().map(|(name, _)| name.clone()).collect()
+        };
+        assert_eq!(names(&saved(&dir)), ["Mesa", "Flotsam"]);
+        assert!(service.save_at.is_none());
+        let (name, runs) = sent.lock().last().cloned().unwrap();
+        assert_eq!(name, EV_RUNS);
+        assert_eq!(runs["reset"], true);
+        assert_eq!(runs["runs"].as_array().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_damaged_history_is_kept_as_a_copy() {
+        let dir = temp_dir("map-damaged");
+        one_map(&dir);
+        std::fs::write(dir.join(HISTORY_FILE), "{\"runs\": [").unwrap();
+        let (mut service, _) = service(&dir);
+        service.on_command(Command::Enable(true));
+        service.history.since = 0;
+        service.poll();
+        service.save_changes();
+        assert_eq!(saved(&dir), [("Flotsam".to_string(), 60)]);
+        let kept = std::fs::read_to_string(dir.join("map-history.broken.json")).unwrap();
+        assert_eq!(kept, "{\"runs\": [");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quitting_writes_the_last_maps() {
+        let dir = temp_dir("map-quit");
+        one_map(&dir);
+        old_map().save(&dir.join(HISTORY_FILE)).unwrap();
+        let (service, sent) = service(&dir);
+        let (commands, receiver) = mpsc::channel();
+        let thread = std::thread::spawn(move || service.run(&receiver));
+        let timer = MapTimer { commands };
+        timer.set_enabled(true);
+        for _ in 0..200 {
+            if sent.lock().iter().any(|(name, _)| name == EV_RUNS) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(saved(&dir).len(), 1);
+        timer.flush();
+        assert_eq!(saved(&dir).len(), 2);
+        drop(timer);
+        thread.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
