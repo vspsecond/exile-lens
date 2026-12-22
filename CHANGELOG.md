@@ -6,6 +6,20 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- PoE 1: load more trade listings, ten at a time, under the list
+
+### Fixed
+- The price prediction is gone from the settings: poeprices.info has closed
+- Settings that cannot be read no longer leave the overlay blank
+- Related items are shown even when one of their names is unknown
+- PoE 1: Hardcore can be chosen as a league, and a hardcore choice stays hardcore when the league ends
+- PoE 2: a maximum price typed as 1,000 or 1 000 means a thousand
+- PoE 2: the corrupted lines of Headhunter ("When stealing ..., instead ...") are read, in English and Russian
+- A price check that finds nothing says so and what to change, instead of an empty table
+- Listings stay on the screen when the trade site refuses the next ones, with the time to wait
+- Map statistics are kept when their file is locked or damaged, and the last maps are saved when the app closes or updates
+
 ## 0.20.1 - 2026-12-21
 
 ### Fixed
