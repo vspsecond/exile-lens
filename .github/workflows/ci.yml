@@ -73,6 +73,16 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # The app starts and serves both UIs (empty pages here; release.yml does
+      # the same with the real ones before publishing).
+      - run: cargo build --locked
+      - name: Start the app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/ui" | Out-Null
+          '<div id="app"></div>' | Set-Content "$env:RUNNER_TEMP/ui/index.html"
+          $env:EXILE_LENS_STATIC_POE1 = $env:EXILE_LENS_STATIC_POE2 = "$env:RUNNER_TEMP/ui"
+          ../scripts/test/smoke-test.ps1 -Exe target/debug/exile-lens.exe
       # Releases ship these licence texts; fail here rather than on release day.
       - run: node ../scripts/third-party-licenses.mjs app "$RUNNER_TEMP/THIRD-PARTY-LICENSES.txt"
         shell: bash

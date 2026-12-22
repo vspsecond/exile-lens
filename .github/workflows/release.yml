@@ -159,8 +159,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
-            Write-Output "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no latest.json, installed copies will not see this release."
-            exit 0
+            Write-Output "::error::TAURI_SIGNING_PRIVATE_KEY is not set: installed copies could not update to this release."
+            exit 1
           }
           $out = "$env:RUNNER_TEMP/out"
           $setup = "Exile.Lens_${env:VERSION}_x64-setup.exe"
@@ -188,6 +188,18 @@ jobs:
           # LF line endings, so `sha256sum -c SHA256SUMS.txt` works everywhere.
           [IO.File]::WriteAllText("$out/SHA256SUMS.txt", (($lines -join "`n") + "`n"))
           Get-Content "$out/SHA256SUMS.txt"
+      # Published means offered to every installed copy, so both must pass.
+      - name: Check the update as installed copies do
+        shell: bash
+        run: node scripts/verify-update.mjs "$RUNNER_TEMP/out" "$VERSION"
+      - name: Install and start it
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP/out/Exile.Lens_${env:VERSION}_x64-setup.exe"
+          $install = Start-Process $setup -ArgumentList "/S" -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "the installer ended with code $($install.ExitCode)" }
+          ./scripts/test/smoke-test.ps1 -Exe "$env:LOCALAPPDATA/Exile Lens/exile-lens.exe" -Path "/data/en/items-ref.index.bin"
+          ./scripts/test/smoke-test.ps1 -Exe "$env:RUNNER_TEMP/out/portable/Exile Lens.exe" -Path "/data/en/items-ref.index.bin"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -201,7 +213,6 @@ jobs:
           GH_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           $out = "$env:RUNNER_TEMP/out"
-          $assets = @("$out/Exile.Lens_${env:VERSION}_x64-setup.exe", "$out/Exile.Lens_${env:VERSION}_x64-portable.zip", "$out/SHA256SUMS.txt")
-          if (Test-Path "$out/latest.json") { $assets += "$out/latest.json" }
+          $assets = @("$out/Exile.Lens_${env:VERSION}_x64-setup.exe", "$out/Exile.Lens_${env:VERSION}_x64-portable.zip", "$out/SHA256SUMS.txt", "$out/latest.json")
           gh release create "v$env:VERSION" @assets --target "$env:GITHUB_SHA" `
             --title "Exile Lens $env:VERSION" --notes-file "$out/notes.md"
