@@ -6,6 +6,17 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Added
+- PoE 1: a maximum price in the listing filter
+- PoE 1: the typical asking price above the listings, and a mark on listings far below it
+- PoE 1: saved searches: star a search in the price check and check its price again later
+- PoE 1: item info with links to the wiki, poedb and Craft of Exile, each with a hotkey of its own if you want
+- PoE 1: map check marks the dangerous and good modifiers of a map, in three profiles (set the "Item info" hotkey first)
+- PoE 1: stash search buttons and hotkeys, with ready-made searches for map rolling and dump sorting
+
+### Fixed
+- PoE 2: letters in the map check settings are no longer cut off, and map modifiers use the whole width of the window
+
 ## 0.21.0 - 2026-12-22
 
 ### Added

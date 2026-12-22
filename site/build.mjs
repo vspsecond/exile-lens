@@ -91,8 +91,8 @@ const FEATURES = [
   { id: 'map-timer' },
   { id: 'map-stats' },
   { id: 'tome-prices', poe2: true },
-  { id: 'map-check', poe2: true },
-  { id: 'saved-searches', poe2: true }
+  { id: 'map-check', pictures: ['map-check', 'map-check-poe1'] },
+  { id: 'saved-searches' }
 ]
 
 // The first visit with a Russian browser goes to the Russian page; from then

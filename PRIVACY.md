@@ -57,8 +57,9 @@ the cursor (Ctrl+C), reads that text and then puts back what was on your
 clipboard before: text, a picture or copied files. That content is only held
 in memory for this moment, and Windows is asked to keep it out of the
 clipboard history. Text that is not a Path of Exile item is ignored. The item
-text is used for the price check only and is never logged or saved. Only when
-you press the star in a Path of Exile 2 price check does the app keep that
+text is used only for the check or link you asked for and is never logged or
+saved. Only when
+you press the star in a price check does the app keep that
 search (see "What stays on your PC").
 
 Chat commands and stash searches (on your hotkey or a click in the overlay)
@@ -102,7 +103,7 @@ In `%APPDATA%\com.vspsecond.exile-lens\`:
   account name you may enter to mark your own listings; it is only compared
   on your PC and never sent. A damaged settings file is kept next to it as
   `config.broken.json`;
-- in `poe2\config.json`, the searches you saved with the star (the newest
+- in these settings, the searches you saved with the star (the newest
   50, until you remove them): the item's name, the stats you selected, the
   league, the search itself and the last prices found;
 - `poe1\map-history.json`, `poe2\map-history.json`: the statistics of the map
@@ -153,9 +154,10 @@ Cookies that these services set are kept in memory for the running app and
 are not shared with any other service.
 
 Links you open go to your default browser, outside the app: the trade site
-from a price check or a saved search, and in PoE 2 the item info links you
-set a hotkey for. poe2wiki.net and poe2db.tw get the item's name in the link;
-Craft of Exile and FilterBlade get the item's text.
+from a price check or a saved search, and the item info links you press or
+set a hotkey for. The wiki (poewiki.net, poe2wiki.net) and the item database
+(poedb.tw, poe2db.tw) get the item's name in the link; Craft of Exile and, in
+PoE 2, FilterBlade get the item's text.
 
 ## Auto-update
 

@@ -24,7 +24,7 @@
   "map-timer.title": "Map timer",
   "map-stats.title": "Statistics",
   "tome-prices.title": "Rune tome",
-  "map-check.title": "Waystones",
+  "map-check.title": "Map check",
   "saved-searches.title": "Saved searches",
   "price-check-poe2.alt": "Price check of a rare bow: damage per second filters, the typical asking price and trade listings",
   "price-check-poe1.alt": "Price check of rare boots: total resistances and life as filters, and trade listings",
@@ -33,5 +33,6 @@
   "map-stats.alt": "Map statistics: maps per hour, average time, deaths, and a table of the maps played",
   "tome-prices.alt": "A list of Expedition rewards with the price of each next to it, the best one marked",
   "map-check.alt": "A waystone's modifiers: deadly ones red, a warning yellow, a good one green",
+  "map-check-poe1.alt": "A map's modifiers in Path of Exile 1: a deadly one red, warnings yellow, a good one green",
   "saved-searches.alt": "Saved trade searches with their last prices and a button to check each again"
 }

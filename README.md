@@ -8,10 +8,10 @@ right next to it. Exile Lens detects which game is in front and shows that
 game's price check, so one app covers both games.
 
 - Price check with the official trade site and poe.ninja
-- Saved trade searches: star a search and check its price again later (PoE 2)
+- Saved trade searches: star a search and check its price again later
 - Chat hotkeys (hideout, trade channel, your own commands)
-- Stash search buttons and hotkeys for saved searches (PoE 2)
-- Waystone map check and quick item links to the wiki, poe2db and more (PoE 2)
+- Stash search: buttons and hotkeys for the searches you use often
+- Map check: marks the dangerous and good modifiers of a map or waystone, plus quick item links to the wiki, poedb and more
 - Expedition: every reward of the Runeshape Tome page priced at once, its value right next to its row (PoE 2)
 - Map timer over the game, in the style, colours and lines you choose, and map statistics: time per map, maps per hour, deaths, AFK (off until you turn it on)
 - Stash tab scrolling with Ctrl + mouse wheel
