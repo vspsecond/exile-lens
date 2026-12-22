@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.22.0 - 2026-12-22
+
 ### Added
 - PoE 1: a maximum price in the listing filter
 - PoE 1: the typical asking price above the listings, and a mark on listings far below it
