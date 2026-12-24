@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.23.0 - 2026-12-24
+
 ### Changed
 - PoE 2: a high physical damage roll of a unique weapon is selected in the search right away
 
