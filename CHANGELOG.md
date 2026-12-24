@@ -6,6 +6,13 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Changed
+- PoE 2: a high physical damage roll of a unique weapon is selected in the search right away
+
+### Fixed
+- PoE 2: the search for stats where lower is better no longer lets slightly worse items in
+- PoE 2: Redemption is found again; its search excluded the item itself
+
 ## 0.22.0 - 2026-12-22
 
 ### Added
