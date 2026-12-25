@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.24.0 - 2026-12-25
+
 ### Added
 - PoE 2: the price check of unique weapons offers physical, elemental and total DPS as search filters
 
