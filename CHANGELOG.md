@@ -6,6 +6,9 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Updated
+- PoE 2: the new unique tablet Anoint in Blood and its modifiers, such as The Crimson Wildwood and Bloodbound Feeder, can be price checked
+
 ## 0.24.0 - 2026-12-25
 
 ### Added
