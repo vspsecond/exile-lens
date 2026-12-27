@@ -6,6 +6,11 @@ the section decides the next version:
 
 ## [Unreleased]
 
+### Fixed
+- When prices cannot be loaded, a message says so and why
+- PoE 2: prices are updated every half hour while you play; they could stay up to 4 hours old, or missing
+- PoE 2: prices load from poe.ninja itself when the price service in between is blocked, slow or has no prices for a new league yet, instead of showing "?"
+
 ## 0.24.1 - 2026-12-26
 
 ### Updated
