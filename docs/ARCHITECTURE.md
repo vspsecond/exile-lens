@@ -16,7 +16,8 @@ Path of Exile window ── hooks, hotkeys, clipboard ──▶ Rust core (src-t
                             WebView2 overlay ◀── Vue UI (frontends/poe1 or poe2)
                                                       │
                           /proxy ──▶ pathofexile.com trade API, poe.ninja,
-                                     api.exiledexchange2.dev (PoE 2)
+                                     api.exiledexchange2.dev (PoE 2),
+                                     our copy of the prices on GitHub
 ```
 
 ## How the UIs talk to the core

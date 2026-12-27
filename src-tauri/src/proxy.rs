@@ -33,6 +33,12 @@ pub const MAX_REQUEST_BODY: u64 = 1024 * 1024;
 
 const MAX_REDIRECTS: usize = 10;
 
+/// Our own copy of poe.ninja's prices, for players whose provider blocks
+/// poe.ninja (`.github/workflows/prices.yml`). Everyone's files are on this
+/// host, so only the folder of the copy is allowed.
+const PRICE_COPY_HOST: &str = "raw.githubusercontent.com";
+const PRICE_COPY_PATH: &str = "/vspsecond/exile-lens/prices/";
+
 /// Allowed upstream hosts per game (`PROXY_HOSTS`).
 pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
     match game {
@@ -42,6 +48,7 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
             "pathofexile.tw",
             "poe.kakaogames.com",
             "poe.ninja",
+            PRICE_COPY_HOST,
         ],
         Game::Poe2 => &[
             "www.pathofexile.com",
@@ -58,6 +65,7 @@ pub fn allowed_hosts(game: Game) -> &'static [&'static str] {
             // TODO(remove-ee2-api): upstream dev's price cache; remove once poe.ninja has a
             // combined PoE2 endpoint (see frontends/poe2/renderer/src/web/background/Prices.ts)
             "api.exiledexchange2.dev",
+            PRICE_COPY_HOST,
         ],
     }
 }
@@ -104,7 +112,15 @@ pub fn target_url(game: Game, path_and_query: &str) -> Result<Url, StatusCode> {
     {
         return Err(StatusCode::BAD_REQUEST);
     }
+    if !path_allowed(&url) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     Ok(url)
+}
+
+/// `url` is parsed, so `..` in its path is already resolved.
+fn path_allowed(url: &Url) -> bool {
+    url.host_str() != Some(PRICE_COPY_HOST) || url.path().starts_with(PRICE_COPY_PATH)
 }
 
 /// Redirect targets the proxy may follow.
@@ -114,6 +130,7 @@ pub fn redirect_allowed(game: Game, url: &Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && url.host_str().is_some_and(|h| is_allowed(game, h))
+        && path_allowed(url)
 }
 
 fn is_hop_by_hop(name: &str) -> bool {
@@ -400,6 +417,28 @@ mod tests {
         assert_eq!(u.host_str(), Some("poe.ninja"));
         let u = target_url(Game::Poe1, "/proxy/poe.ninja//evil.com/x").unwrap();
         assert_eq!(u.host_str(), Some("poe.ninja"));
+    }
+
+    #[test]
+    fn only_our_price_copy_on_github() {
+        for game in [Game::Poe1, Game::Poe2] {
+            let ok = "/proxy/raw.githubusercontent.com/vspsecond/exile-lens/prices/poe2/New%20League.json";
+            assert!(target_url(game, ok).is_ok());
+            for bad in [
+                "/proxy/raw.githubusercontent.com/",
+                "/proxy/raw.githubusercontent.com/someone/else/prices/x.json",
+                "/proxy/raw.githubusercontent.com/vspsecond/exile-lens/prices/../../../someone/x",
+                "/proxy/raw.githubusercontent.com/vspsecond/exile-lens/prices/%2e%2e/main/x",
+            ] {
+                assert_eq!(
+                    target_url(game, bad).unwrap_err(),
+                    StatusCode::FORBIDDEN,
+                    "{bad}"
+                );
+            }
+        }
+        let bad = Url::parse("https://raw.githubusercontent.com/someone/else/x").unwrap();
+        assert!(!redirect_allowed(Game::Poe1, &bad));
     }
 
     #[test]

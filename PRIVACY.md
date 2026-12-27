@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 22 December 2026 · [Русский](PRIVACY.ru.md)
+Last updated: 27 December 2026 · [Русский](PRIVACY.ru.md)
 
 This policy covers the Exile Lens app (installer and portable version), its
 download page and its auto-update. Exile Lens is a free, open-source price
@@ -137,6 +137,7 @@ see your IP address, and their own privacy policies apply.
 | pathofexile2.com (Grinding Gear Games) | PoE 2 trade window | the search built from the item you check |
 | poe.ninja | on start and while running | requests for current prices |
 | api.exiledexchange2.dev | PoE 2 prices | requests for current prices |
+| raw.githubusercontent.com (GitHub) | when the price services above do not answer | requests for our copy of the current prices of your league |
 | web.poecdn.com (game image server) | showing items | requests for item icons |
 | github.com and its download servers (githubusercontent.com) | update check, every few hours; downloading an update | a request for the latest version file or the installer |
 
