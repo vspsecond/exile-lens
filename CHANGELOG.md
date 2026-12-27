@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.24.2 - 2026-12-27
+
 ### Fixed
 - Prices also load when your provider blocks poe.ninja: Exile Lens then reads a copy on GitHub, saved about every 30 minutes
 - When prices cannot be loaded, a message says so and why
