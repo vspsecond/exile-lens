@@ -54,7 +54,19 @@ jobs:
           workspaces: src-tauri
           key: cargo-audit
       - run: cargo install cargo-audit --locked
-      - run: cargo audit --file src-tauri/Cargo.lock
+      # RUSTSEC-2026-0724 (zbus, D-Bus): only the Linux side of
+      # tauri-plugin-single-instance uses it, and every version of the plugin
+      # still needs zbus 5. The app is Windows-only; this step fails if zbus
+      # ever gets into it. Remove both once the plugin moves to zbus 6.9+.
+      - name: zbus is not in the Windows app
+        working-directory: src-tauri
+        run: |
+          cargo tree --locked --target x86_64-pc-windows-msvc -e normal --prefix none > "$RUNNER_TEMP/tree.txt"
+          if grep '^zbus v' "$RUNNER_TEMP/tree.txt"; then
+            echo "::error::zbus is now part of the Windows app: RUSTSEC-2026-0724 applies, stop ignoring it."
+            exit 1
+          fi
+      - run: cargo audit --file src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
 
   rust:
     # The core is Win32-only.
