@@ -6,6 +6,8 @@ the section decides the next version:
 
 ## [Unreleased]
 
+## 0.24.3 - 2027-01-02
+
 ### Fixed
 - PoE 2: complex trade searches retry without pseudo stats when the trade site rejects the full query
 
